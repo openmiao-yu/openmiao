@@ -76,37 +76,44 @@ async function parseDocx(buffer: Buffer): Promise<string> {
 // 解析 Excel/CSV
 async function parseExcel(buffer: Buffer): Promise<string> {
   try {
-    const workbook = XLSX.read(buffer, { 
-      type: 'buffer',
-      cellDates: true,
-      cellNF: true,
-    });
-    const sheets: string[] = [];
+    // 检查文件头是否为 ZIP (xlsx 格式)
+    if (buffer[0] === 0x50 && buffer[1] === 0x4B) {
+      // xlsx 格式
+      const workbook = XLSX.read(buffer, { 
+        type: 'buffer',
+        cellDates: true,
+        cellNF: true,
+      });
+      const sheets: string[] = [];
 
-    for (const sheetName of workbook.SheetNames) {
-      const sheet = workbook.Sheets[sheetName];
-      // 使用 sheet_to_json 然后转换为 CSV，这样可以更好地处理中文
-      const data = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
-      
-      if (data && data.length > 0) {
-        // 转换为 CSV 格式
-        const csvData = data.map((row) => 
-          row.map((cell: any) => {
-            if (cell === null || cell === undefined) return '';
-            const cellStr = String(cell);
-            // 如果单元格包含逗号、引号或换行，需要用引号包裹
-            if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
-              return `"${cellStr.replace(/"/g, '""')}"`;
-            }
-            return cellStr;
-          }).join(',')
-        ).join('\n');
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        // 使用 sheet_to_json 然后转换为 CSV，这样可以更好地处理中文
+        const data = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
         
-        sheets.push(`【Sheet: ${sheetName}】\n${csvData}`);
+        if (data && data.length > 0) {
+          // 转换为 CSV 格式
+          const csvData = data.map((row) => 
+            row.map((cell: any) => {
+              if (cell === null || cell === undefined) return '';
+              const cellStr = String(cell);
+              // 如果单元格包含逗号、引号或换行，需要用引号包裹
+              if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
+                return `"${cellStr.replace(/"/g, '""')}"`;
+              }
+              return cellStr;
+            }).join(',')
+          ).join('\n');
+          
+          sheets.push(`【Sheet: ${sheetName}】\n${csvData}`);
+        }
       }
-    }
 
-    return sheets.join('\n\n');
+      return sheets.join('\n\n');
+    } else {
+      // 可能是 CSV 格式的文件，直接按文本处理
+      return buffer.toString('utf-8');
+    }
   } catch (error) {
     console.error('Excel parse error:', error);
     throw new Error('Excel 文件解析失败');
