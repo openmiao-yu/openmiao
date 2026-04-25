@@ -4,33 +4,37 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield } from 'lucide-react';
+import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield, GraduationCap } from 'lucide-react';
 
 interface Counts {
   documents: number;
   users: number;
   conversations: number;
+  courses: number;
 }
 
 export function AdminDashboard() {
-  const [counts, setCounts] = useState<Counts>({ documents: 0, users: 0, conversations: 0 });
+  const [counts, setCounts] = useState<Counts>({ documents: 0, users: 0, conversations: 0, courses: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadCounts() {
       try {
-        const [docsRes, usersRes, convRes] = await Promise.all([
+        const [docsRes, usersRes, convRes, coursesRes] = await Promise.all([
           fetch('/api/documents'),
           fetch('/api/users'),
           fetch('/api/conversations'),
+          fetch('/api/courses?pageSize=1'),
         ]);
         const docs = await docsRes.json();
         const users = await usersRes.json();
         const conv = await convRes.json();
+        const courses = await coursesRes.json();
         setCounts({
           documents: docs.data?.length || 0,
           users: users.data?.length || 0,
           conversations: conv.data?.length || 0,
+          courses: courses.data?.total || 0,
         });
       } catch (e) {
         console.error(e);
@@ -42,6 +46,13 @@ export function AdminDashboard() {
   }, []);
 
   const menuItems = [
+    {
+      title: '课程管理',
+      description: '管理培训课程、导入导出',
+      href: '/admin/courses',
+      icon: GraduationCap,
+      color: 'bg-cyan-500',
+    },
     {
       title: '知识库管理',
       description: '管理培训文档、FAQ和操作指南',
@@ -102,7 +113,22 @@ export function AdminDashboard() {
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* 统计卡片 */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">课程总数</CardTitle>
+              <GraduationCap className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+              ) : (
+                <div className="text-2xl font-bold">{counts.courses}</div>
+              )}
+              <p className="text-xs text-gray-500 mt-1">门课程</p>
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-gray-500">知识库文档</CardTitle>
