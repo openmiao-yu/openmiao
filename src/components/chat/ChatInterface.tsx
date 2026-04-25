@@ -255,7 +255,7 @@ export function ChatInterface() {
             <MessageSquare className="w-5 h-5" />
           </Button>
           <div className="flex-1">
-            <h1 className="font-semibold text-lg">培训行业智能客服</h1>
+            <h1 className="font-semibold text-lg">喵仟仟-专业培训助手</h1>
           </div>
           <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
             <Bot className="w-3 h-3 mr-1" />
@@ -274,9 +274,9 @@ export function ChatInterface() {
               {messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-96 text-gray-500">
                   <Bot className="w-16 h-16 mb-4 text-gray-300" />
-                  <h2 className="text-xl font-medium mb-2">欢迎使用智能问答平台</h2>
+                  <h2 className="text-xl font-medium mb-2">欢迎使用喵仟仟</h2>
                   <p className="text-sm text-gray-400 text-center max-w-md">
-                    我是您的培训行业专属客服助手，基于知识库为您提供专业的问答服务。
+                    我是您的专业培训助手，基于知识库为您提供精准的课程咨询和问答服务。
                     请在下方输入您的问题。
                   </p>
                 </div>
