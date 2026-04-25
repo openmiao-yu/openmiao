@@ -1,207 +1,251 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { MessageSquare, Sparkles, BookOpen, Clock, ChevronRight, Zap, Shield, Users, Loader2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Plus, MessageSquare, Send, Menu, ChevronDown, Loader2, User, Settings, Search, BookOpen, Users, FilePlus } from 'lucide-react';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 
-const EXAMPLE_QUESTIONS = [
-  { icon: BookOpen, text: '新员工入职培训包含哪些内容？', category: '培训课程' },
-  { icon: Zap, text: '如何快速提升团队协作效率？', category: '技能提升' },
-  { icon: Users, text: '管理层培训有哪些必修课程？', category: '管理发展' },
-  { icon: Shield, text: '公司有哪些安全培训要求？', category: '安全合规' },
+interface Conversation {
+  session_id: string;
+  title: string;
+  created_at: string;
+}
+
+const QUICK_ACTIONS = [
+  { icon: Search, label: '找公开课', action: '搜索公开培训课程' },
+  { icon: Users, label: '找专家', action: '查找培训专家讲师' },
+  { icon: FilePlus, label: '课程入库', action: '申请加入课程' },
 ];
 
-const FEATURES = [
-  {
-    icon: MessageSquare,
-    title: '智能问答',
-    description: '基于知识库的精准解答，随时随地获取培训信息',
-  },
-  {
-    icon: BookOpen,
-    title: '知识库管理',
-    description: '完善的培训资料库，涵盖各类课程和操作指南',
-  },
-  {
-    icon: Clock,
-    title: '7x24 服务',
-    description: '全天候在线，随时解答您的培训相关问题',
-  },
-];
+function formatDate(dateStr: string) {
+  const date = new Date(dateStr);
+  return `${date.getMonth() + 1}/${date.getDate()}`;
+}
 
 export function HomePage() {
   const router = useRouter();
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [currentSession, setCurrentSession] = useState<string | null>(null);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [userName] = useState('游客用户');
+  const [isLoggedIn] = useState(false);
 
-  const handleSearch = async () => {
-    if (!inputValue.trim() || isLoading) return;
-    setIsLoading(true);
-    router.push(`/?q=${encodeURIComponent(inputValue.trim())}`);
+  // 加载会话列表
+  useEffect(() => {
+    loadConversations();
+  }, []);
+
+  const loadConversations = async () => {
+    try {
+      const res = await fetch('/api/conversations', { method: 'POST' });
+      const data = await res.json();
+      if (data.data) {
+        setConversations(data.data);
+      }
+    } catch (error) {
+      console.error('Failed to load conversations:', error);
+    }
   };
 
-  const handleExampleClick = (question: string) => {
-    setInputValue(question);
+  const loadMessages = async (sessionId: string) => {
+    setCurrentSession(sessionId);
+    router.push(`/chat?session=${sessionId}`);
+  };
+
+  const startNewChat = () => {
+    setCurrentSession(null);
+    router.push('/chat');
+  };
+
+  const handleSearch = () => {
+    if (!inputValue.trim() || isLoading) return;
     setIsLoading(true);
-    router.push(`/?q=${encodeURIComponent(question)}`);
+    router.push(`/chat?q=${encodeURIComponent(inputValue.trim())}`);
+  };
+
+  const handleQuickAction = (action: string) => {
+    setInputValue(action);
+    setIsLoading(true);
+    router.push(`/chat?q=${encodeURIComponent(action)}`);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSearch();
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-white to-gray-50">
-      {/* 顶部导航 */}
-      <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            {/* Logo */}
-            <div className="flex items-center gap-3">
-              <img src="/miaologo.png" alt="喵仟仟" className="h-10 w-10 object-contain" />
-              <span className="text-xl font-bold text-gray-900">喵仟仟</span>
+    <div className="flex h-screen bg-white">
+      {/* 左侧侧边栏 */}
+      <div className={cn(
+        "flex flex-col bg-gray-50 border-r border-gray-200 transition-all duration-300",
+        isSidebarOpen ? "w-64" : "w-0 overflow-hidden"
+      )}>
+        {/* Logo 区域 */}
+        <div className="p-4 border-b border-gray-200 bg-white">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <img src="/miaologo.png" alt="喵仟仟" className="h-8 w-8 object-contain" />
+              <span className="font-bold text-gray-900">喵仟仟</span>
             </div>
-
-            {/* 导航链接 */}
-            <nav className="hidden md:flex items-center gap-6">
-              <Link href="/" className="text-sm font-medium text-gray-600 hover:text-gray-900">
-                首页
-              </Link>
-              <Link href="/#features" className="text-sm font-medium text-gray-600 hover:text-gray-900">
-                功能介绍
-              </Link>
-              <Link href="/chat" className="text-sm font-medium text-gray-600 hover:text-gray-900">
-                开始对话
-              </Link>
-            </nav>
-
-            {/* 登录按钮 */}
-            <div className="flex items-center gap-3">
-              <Link href="/auth">
-                <Button variant="ghost" size="sm">
-                  登录 / 注册
-                </Button>
-              </Link>
-              <Link href="/admin">
-                <Button size="sm" className="bg-blue-500 hover:bg-blue-600">
-                  管理后台
-                </Button>
-              </Link>
-            </div>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setIsSidebarOpen(false)}>
+              <Menu className="w-4 h-4" />
+            </Button>
           </div>
         </div>
-      </header>
 
-      {/* 主内容区 */}
-      <main className="flex flex-col items-center">
-        {/* Hero 区域 */}
-        <section className="w-full py-16 md:py-24 flex flex-col items-center">
-          {/* Logo 和标题 */}
+        {/* 新建对话按钮 */}
+        <div className="p-3">
+          <Button 
+            onClick={startNewChat} 
+            variant="outline" 
+            className="w-full justify-start text-gray-600 border-gray-300"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            新建对话
+          </Button>
+        </div>
+
+        {/* 对话历史列表 */}
+        <ScrollArea className="flex-1">
+          <div className="p-2 space-y-1">
+            {conversations.map(conv => (
+              <div
+                key={conv.session_id}
+                onClick={() => loadMessages(conv.session_id)}
+                className={cn(
+                  "flex items-center gap-2 p-3 rounded-lg cursor-pointer transition-colors",
+                  currentSession === conv.session_id
+                    ? "bg-gray-200 text-gray-900"
+                    : "hover:bg-gray-100 text-gray-600"
+                )}
+              >
+                <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm truncate">{conv.title}</p>
+                  <p className="text-xs text-gray-400">{formatDate(conv.created_at)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+
+        {/* 用户信息区域 */}
+        <div className="p-3 border-t border-gray-200">
+          <div className="flex items-center gap-3 p-2 bg-gray-100 rounded-lg">
+            <Avatar className="w-9 h-9">
+              <AvatarFallback className="bg-gradient-to-br from-cyan-400 to-teal-500 text-white text-sm">
+                <User className="w-4 h-4" />
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-gray-900 truncate">{userName}</p>
+            </div>
+            <Button variant="ghost" size="icon" className="h-6 w-6">
+              <ChevronDown className="w-4 h-4 text-gray-400" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* 收起侧边栏按钮 */}
+      {!isSidebarOpen && (
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="fixed left-2 top-4 z-10 bg-white shadow-md"
+          onClick={() => setIsSidebarOpen(true)}
+        >
+          <Menu className="w-5 h-5" />
+        </Button>
+      )}
+
+      {/* 右侧主内容区 */}
+      <div className="flex-1 flex flex-col">
+        {/* 顶部导航 */}
+        <header className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <div className="flex-1" />
+          <div className="flex items-center gap-6">
+            <Link href="/auth" className="text-sm text-gray-600 hover:text-gray-900">
+              注册
+            </Link>
+            <Link href="/auth" className="text-sm text-gray-600 hover:text-gray-900">
+              登录
+            </Link>
+          </div>
+        </header>
+
+        {/* 主内容 */}
+        <main className="flex-1 flex flex-col items-center justify-center px-6">
+          {/* 品牌标识 */}
           <div className="flex flex-col items-center mb-8">
-            <img src="/miaologo.png" alt="喵仟仟" className="h-24 w-24 mb-6" />
-            <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-3">
-              喵仟仟-专业培训助手
-            </h1>
-            <p className="text-lg text-gray-500 text-center max-w-md">
-              基于知识库的智能问答平台，为您提供专业的培训课程咨询和解答服务
-            </p>
+            <img src="/cat-hero.jpg" alt="喵仟仟" className="h-32 mb-4 object-contain" />
+            <img src="/miaologo.png" alt="Logo" className="h-12 mb-3 object-contain" />
+            <h1 className="text-2xl font-bold text-gray-900 mb-1">喵仟仟</h1>
+            <p className="text-sm text-gray-400">www.OpenMiao.com</p>
           </div>
 
-          {/* 搜索框 */}
-          <div className="w-full max-w-2xl px-4 mb-8">
-            <div className="relative">
-              <input
+          {/* 标语 */}
+          <h2 className="text-xl font-bold text-gray-900 mb-8 text-center">
+            汇聚全国好课，培训好助手！
+          </h2>
+
+          {/* 输入框区域 */}
+          <div className="w-full max-w-2xl mb-4">
+            <div className="relative flex items-center">
+              <Input
                 type="text"
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && handleSearch()}
-                placeholder="输入您想了解的培训问题..."
-                className="w-full h-14 pl-6 pr-14 rounded-full border border-gray-200 bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 placeholder:text-gray-400"
+                onKeyDown={handleKeyDown}
+                placeholder="向喵仟仟提问"
+                className="h-14 pr-24 rounded-full border-gray-300 focus:border-gray-400 focus:ring-gray-200 text-base"
               />
               <Button
                 onClick={handleSearch}
                 disabled={isLoading || !inputValue.trim()}
-                className="absolute right-1 top-1/2 -translate-y-1/2 h-11 w-11 rounded-full bg-blue-500 hover:bg-blue-600 disabled:bg-gray-300"
+                className="absolute right-1 h-11 w-11 rounded-full bg-gray-200 hover:bg-gray-300 text-gray-600"
               >
                 {isLoading ? (
                   <Loader2 className="w-5 h-5 animate-spin" />
                 ) : (
-                  <Sparkles className="w-5 h-5" />
+                  <Send className="w-5 h-5" />
                 )}
               </Button>
             </div>
           </div>
 
-          {/* 示例问题 */}
-          <div className="w-full max-w-3xl px-4">
-            <p className="text-sm text-gray-500 mb-4 text-center">试试这样问：</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {EXAMPLE_QUESTIONS.map((q, i) => (
-                <button
-                  key={i}
-                  onClick={() => handleExampleClick(q.text)}
-                  disabled={isLoading}
-                  className="flex items-center gap-3 p-4 rounded-xl border border-gray-200 bg-white hover:border-blue-300 hover:bg-blue-50 transition-all text-left group"
-                >
-                  <div className="p-2 rounded-lg bg-gray-50 group-hover:bg-blue-100">
-                    <q.icon className="w-4 h-4 text-gray-500 group-hover:text-blue-500" />
-                  </div>
-                  <span className="flex-1 text-sm text-gray-700 group-hover:text-gray-900">
-                    {q.text}
-                  </span>
-                  <ChevronRight className="w-4 h-4 text-gray-400 group-hover:text-blue-500" />
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 功能介绍 */}
-        <section id="features" className="w-full py-16 bg-white">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <h2 className="text-2xl font-bold text-center text-gray-900 mb-12">
-              为什么选择喵仟仟
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {FEATURES.map((f, i) => (
-                <Card key={i} className="border-0 shadow-sm">
-                  <CardContent className="pt-6 text-center">
-                    <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-50 mb-4">
-                      <f.icon className="w-7 h-7 text-blue-500" />
-                    </div>
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">{f.title}</h3>
-                    <p className="text-gray-500 text-sm">{f.description}</p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* 开始使用 */}
-        <section className="w-full py-16 bg-gradient-to-r from-blue-500 to-blue-600">
-          <div className="max-w-4xl mx-auto px-4 text-center">
-            <h2 className="text-2xl md:text-3xl font-bold text-white mb-4">
-              准备好开始了吗？
-            </h2>
-            <p className="text-blue-100 mb-8">
-              立即体验智能培训问答，让学习更高效
-            </p>
-            <Link href="/chat">
-              <Button size="lg" className="bg-white text-blue-600 hover:bg-blue-50 font-semibold px-8">
-                立即开始对话
-                <ChevronRight className="ml-2 w-5 h-5" />
+          {/* 快捷功能按钮 */}
+          <div className="flex items-center gap-4 mb-16">
+            {QUICK_ACTIONS.map((action, i) => (
+              <Button
+                key={i}
+                variant="outline"
+                onClick={() => handleQuickAction(action.action)}
+                className="flex items-center gap-2 px-4 py-2 rounded-full border-gray-200 text-gray-500 hover:bg-gray-50"
+              >
+                <action.icon className="w-4 h-4" />
+                <span className="text-sm">{action.label}</span>
               </Button>
-            </Link>
+            ))}
           </div>
-        </section>
+        </main>
 
-        {/* 页脚 */}
-        <footer className="w-full py-8 border-t border-gray-200">
-          <div className="max-w-6xl mx-auto px-4 text-center text-sm text-gray-500">
-            <p>&copy; 2024 喵仟仟-专业培训助手. All rights reserved.</p>
-          </div>
+        {/* 底部备案信息 */}
+        <footer className="px-6 py-4 border-t border-gray-100 text-center">
+          <p className="text-sm text-gray-400">沪ICP备2024050034号-6</p>
         </footer>
-      </main>
+      </div>
     </div>
   );
 }
