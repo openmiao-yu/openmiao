@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare } from 'lucide-react';
+import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Message {
@@ -261,6 +261,10 @@ export function ChatInterface() {
             <Bot className="w-3 h-3 mr-1" />
             AI 助手
           </Badge>
+          <Button variant="outline" size="sm" onClick={() => window.location.href = '/admin'}>
+            <Settings className="w-4 h-4 mr-2" />
+            管理后台
+          </Button>
         </div>
 
         {/* 消息区域 */}
