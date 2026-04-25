@@ -488,7 +488,11 @@ export function KnowledgeBaseAdmin() {
                                     <div className="truncate">{doc.content.slice(0, 50)}...</div>
                                   </TableCell>
                                   <TableCell className="text-gray-400 text-sm">
-                                    {new Date(doc.updated_at).toLocaleDateString('zh-CN')}
+                                    {doc.updated_at 
+                                      ? new Date(doc.updated_at).toLocaleDateString('zh-CN')
+                                      : doc.created_at 
+                                        ? new Date(doc.created_at).toLocaleDateString('zh-CN')
+                                        : '-'}
                                   </TableCell>
                                   <TableCell>
                                     <div className="flex items-center gap-1">
