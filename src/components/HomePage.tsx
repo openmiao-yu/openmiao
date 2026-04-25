@@ -187,16 +187,8 @@ export function HomePage() {
 
         {/* 主内容 */}
         <main className="flex-1 flex flex-col items-center justify-center px-6">
-          {/* 品牌标识 */}
-          <div className="flex flex-col items-center mb-8">
-            <img src="/cat-hero.jpg" alt="喵仟仟" className="h-32 mb-4 object-contain" />
-            <img src="/miaologo.png" alt="Logo" className="h-12 mb-3 object-contain" />
-            <h1 className="text-2xl font-bold text-gray-900 mb-1">喵仟仟</h1>
-            <p className="text-sm text-gray-400">www.OpenMiao.com</p>
-          </div>
-
           {/* 标语 */}
-          <h2 className="text-xl font-bold text-gray-900 mb-8 text-center">
+          <h2 className="text-2xl font-bold text-gray-900 mb-8 text-center">
             汇聚全国好课，培训好助手！
           </h2>
 
