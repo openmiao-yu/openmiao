@@ -260,7 +260,9 @@ ${knowledgeContext}
 
     // 调用 LLM
     const config = new Config();
+    console.log('[Chat] LLM Config created');
     const client = new LLMClient(config, customHeaders);
+    console.log('[Chat] LLM Client created');
 
     // 创建流式响应
     const encoder = new TextEncoder();
@@ -307,7 +309,9 @@ ${knowledgeContext}
           controller.close();
         } catch (error) {
           console.error('Stream error:', error);
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: '生成回答时出错' })}\n\n`));
+          const errorMessage = error instanceof Error ? error.message : '未知错误';
+          console.error('Stream error details:', errorMessage);
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: `生成回答时出错: ${errorMessage}` })}\n\n`));
           controller.close();
         }
       }
