@@ -47,6 +47,9 @@ import {
   ExternalLink,
   ChevronLeft,
   ChevronRight,
+  FileDown,
+  Square,
+  CheckSquare,
 } from 'lucide-react';
 
 interface Course {
@@ -114,6 +117,69 @@ export default function CoursesAdminPage() {
   const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // 批量选择
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
+
+  // 下载模板
+  const downloadTemplate = () => {
+    const headers = ['课程名称', '地区', '开课月份', '开课日期', '天数', '价格', '讲师', '课程链接'];
+    const exampleRows = [
+      ['非人力资源经理的人力资源管理', '南京', '4', '23日', '2', '3800', '王可新', ''],
+      ['AI数字化转型实战训练营', '上海', '5', '15日-16日', '2', '4800', '讲师团', 'https://example.com/course1'],
+      ['MTP管理才能发展训练', '北京', '6', '10日-12日', '3', '5800', '钱庆涛', ''],
+    ];
+    const csv = [headers, ...exampleRows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `课程导入模板_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // 全选/取消全选
+  const toggleSelectAll = () => {
+    if (selectedIds.size === courses.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(courses.map((c) => c.id)));
+    }
+  };
+
+  // 选择/取消单个
+  const toggleSelect = (id: number) => {
+    const newSet = new Set(selectedIds);
+    if (newSet.has(id)) {
+      newSet.delete(id);
+    } else {
+      newSet.add(id);
+    }
+    setSelectedIds(newSet);
+  };
+
+  // 批量删除
+  const handleBatchDelete = async () => {
+    if (selectedIds.size === 0) return;
+    
+    setBatchDeleting(true);
+    try {
+      const deletePromises = Array.from(selectedIds).map((id) =>
+        fetch(`/api/courses?id=${id}`, { method: 'DELETE' })
+      );
+      await Promise.all(deletePromises);
+      setSelectedIds(new Set());
+      setBatchDeleteDialogOpen(false);
+      fetchCourses();
+    } catch (error) {
+      alert('批量删除失败');
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
+
   // 获取课程列表
   const fetchCourses = async (resetPage = false) => {
     setLoading(true);
@@ -157,6 +223,7 @@ export default function CoursesAdminPage() {
     setRegion('');
     setCourseName('');
     setInstructor('');
+    setSelectedIds(new Set());
     fetchCourses(true);
   };
 
@@ -427,6 +494,24 @@ export default function CoursesAdminPage() {
               刷新
             </Button>
           </div>
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">
+                已选择 <span className="font-medium text-green-600">{selectedIds.size}</span> 项
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setBatchDeleteDialogOpen(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                批量删除
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setSelectedIds(new Set())}>
+                取消选择
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* 数据表格 */}
@@ -436,6 +521,14 @@ export default function CoursesAdminPage() {
               <Table>
                 <TableHeader>
                   <TableRow className="bg-gray-50">
+                    <TableHead className="w-12 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.size === courses.length && courses.length > 0}
+                        onChange={toggleSelectAll}
+                        className="w-4 h-4 cursor-pointer"
+                      />
+                    </TableHead>
                     <TableHead className="w-12 text-center">序号</TableHead>
                     <TableHead>课程名称</TableHead>
                     <TableHead>地区</TableHead>
@@ -451,19 +544,30 @@ export default function CoursesAdminPage() {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={10} className="text-center py-8">
+                      <TableCell colSpan={11} className="text-center py-8">
                         <Loader2 className="w-6 h-6 animate-spin mx-auto" />
                       </TableCell>
                     </TableRow>
                   ) : courses.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={10} className="text-center py-8 text-gray-500">
+                      <TableCell colSpan={11} className="text-center py-8 text-gray-500">
                         暂无课程数据
                       </TableCell>
                     </TableRow>
                   ) : (
                     courses.map((course, index) => (
-                      <TableRow key={course.id} className="hover:bg-gray-50">
+                      <TableRow 
+                        key={course.id} 
+                        className={`hover:bg-gray-50 ${selectedIds.has(course.id) ? 'bg-green-50' : ''}`}
+                      >
+                        <TableCell className="text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(course.id)}
+                            onChange={() => toggleSelect(course.id)}
+                            className="w-4 h-4 cursor-pointer"
+                          />
+                        </TableCell>
                         <TableCell className="text-center">{(page - 1) * pageSize + index + 1}</TableCell>
                         <TableCell className="font-medium">
                           <span className="text-orange-600">《</span>
@@ -803,7 +907,13 @@ export default function CoursesAdminPage() {
 
             {/* 文件格式说明 */}
             <div className="bg-gray-50 rounded-lg p-4 text-sm">
-              <div className="font-medium text-gray-700 mb-2">支持的文件格式：</div>
+              <div className="flex items-center justify-between mb-2">
+                <div className="font-medium text-gray-700">支持的文件格式：</div>
+                <Button variant="outline" size="sm" onClick={downloadTemplate}>
+                  <FileDown className="w-4 h-4 mr-1" />
+                  下载模板
+                </Button>
+              </div>
               <ul className="text-gray-600 space-y-1">
                 <li>• Excel 文件 (.xlsx, .xls)</li>
                 <li>• CSV 文件 (.csv)</li>
@@ -868,6 +978,36 @@ export default function CoursesAdminPage() {
                 )}
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量删除确认 */}
+      <Dialog open={batchDeleteDialogOpen} onOpenChange={setBatchDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>确认批量删除</DialogTitle>
+            <DialogDescription>
+              确定要删除选中的 <span className="font-medium text-red-600">{selectedIds.size}</span> 门课程吗？此操作无法撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchDeleteDialogOpen(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleBatchDelete} disabled={batchDeleting}>
+              {batchDeleting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  删除中...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  确认删除
+                </>
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
