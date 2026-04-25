@@ -102,6 +102,46 @@ export const messages = pgTable(
   ]
 );
 
+// 提示词模板表
+export const prompt_templates = pgTable(
+  "prompt_templates",
+  {
+    id: serial().primaryKey(),
+    name: varchar("name", { length: 100 }).notNull(),           // 模板名称
+    description: text("description"),                           // 模板描述
+    content: text("content").notNull(),                         // 提示词内容
+    variables: text("variables"),                               // 变量配置 JSON
+    is_active: boolean("is_active").default(true),               // 是否启用
+    version: integer("version").default(1),                     // 当前版本号
+    created_by: integer("created_by").references(() => users.id), // 创建人
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updated_at: timestamp("updated_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("prompt_templates_name_idx").on(table.name),
+    index("prompt_templates_is_active_idx").on(table.is_active),
+    index("prompt_templates_created_at_idx").on(table.created_at),
+  ]
+);
+
+// 提示词版本记录表
+export const prompt_versions = pgTable(
+  "prompt_versions",
+  {
+    id: serial().primaryKey(),
+    template_id: integer("template_id").notNull().references(() => prompt_templates.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),                      // 版本号
+    content: text("content").notNull(),                         // 提示词内容快照
+    change_log: text("change_log"),                             // 变更说明
+    created_by: integer("created_by").references(() => users.id), // 修改人
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("prompt_versions_template_id_idx").on(table.template_id),
+    index("prompt_versions_created_at_idx").on(table.created_at),
+  ]
+);
+
 export const healthCheck = pgTable("health_check", {
 	id: serial().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),

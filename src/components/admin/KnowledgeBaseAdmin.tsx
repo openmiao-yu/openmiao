@@ -15,7 +15,7 @@ import {
   Plus, Edit, Trash2, Search, FileText, ArrowLeft, 
   Upload, Loader2, BookOpen, File, X, CheckCircle2, 
   AlertCircle, UploadCloud, FileUp, FileText as FileTextIcon,
-  Users
+  Users, MessageSquare
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -303,6 +303,10 @@ export function KnowledgeBaseAdmin() {
               <h1 className="text-xl font-semibold">管理后台</h1>
             </div>
             <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => window.location.href = '/admin/prompts'}>
+                <MessageSquare className="w-4 h-4 mr-2" />
+                提示词
+              </Button>
               <Button variant="outline" onClick={() => window.location.href = '/admin/users'}>
                 <Users className="w-4 h-4 mr-2" />
                 用户管理

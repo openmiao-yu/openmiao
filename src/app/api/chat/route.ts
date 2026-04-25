@@ -79,14 +79,29 @@ export async function POST(request: NextRequest) {
 
     if (docsErr) throw new Error(`获取知识库失败: ${docsErr.message}`);
 
+    // 获取激活的提示词模板
+    const { data: promptData } = await supabase
+      .from('prompt_templates')
+      .select('content')
+      .eq('is_active', true)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
     // 构建上下文
     let context = '';
     if (docsData && docsData.length > 0) {
       context = `\n\n以下是相关的培训行业知识库内容：\n${docsData.map((doc: { title: string; content: string }) => `[${doc.title}]\n${doc.content}`).join('\n\n')}`;
     }
 
-    // 构建系统提示
-    const systemPrompt = `你是一个专业的培训行业客服助手。请根据提供的知识库内容，准确、专业地回答用户的问题。
+    // 构建系统提示（优先使用数据库中的模板）
+    let systemPrompt = '';
+    if (promptData?.content) {
+      // 替换提示词中的变量
+      systemPrompt = promptData.content.replace(/\{\{knowledge\}\}/g, context || '（暂无相关知识库内容）');
+    } else {
+      // 使用默认提示词
+      systemPrompt = `你是一个专业的培训行业客服助手。请根据提供的知识库内容，准确、专业地回答用户的问题。
     
 回答要求：
 1. 如果知识库中有相关信息，请基于知识库内容回答
@@ -94,6 +109,7 @@ export async function POST(request: NextRequest) {
 3. 回答要专业、友好、有耐心
 4. 如果需要更多细节，可以请用户补充说明
 ${context}`;
+    }
 
     // 构建消息列表
     const messages = [
