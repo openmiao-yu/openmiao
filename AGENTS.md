@@ -33,17 +33,27 @@
 │   │   ├── api/
 │   │   │   ├── chat/route.ts        # 问答 API (流式输出)
 │   │   │   ├── documents/route.ts   # 知识库管理 API
-│   │   │   └── conversations/route.ts # 会话管理 API
-│   │   └── page.tsx                  # 主页面
+│   │   │   ├── conversations/route.ts # 会话管理 API
+│   │   │   ├── prompts/            # 提示词管理 API
+│   │   │   ├── auth/               # 用户认证 API
+│   │   │   ├── upload/route.ts     # 文件上传 API
+│   │   │   └── users/              # 用户管理 API
+│   │   ├── admin/
+│   │   │   ├── page.tsx            # 管理后台首页
+│   │   │   ├── documents/          # 知识库管理
+│   │   │   ├── prompts/            # 提示词管理
+│   │   │   └── users/              # 用户管理
+│   │   ├── auth/page.tsx           # 登录注册页
+│   │   └── page.tsx                # 首页
 │   ├── components/
 │   │   └── chat/
-│   │       └── ChatInterface.tsx     # 问答界面组件
+│   │       └── ChatInterface.tsx   # 问答界面组件
 │   ├── storage/
 │   │   └── database/
 │   │       └── shared/
-│   │           └── schema.ts        # 数据库表结构
+│   │           └── schema.ts       # 数据库表结构
 │   └── types/
-│       └── chat.ts                  # 类型定义
+│       └── chat.ts                 # 类型定义
 ```
 
 ## 数据库表结构

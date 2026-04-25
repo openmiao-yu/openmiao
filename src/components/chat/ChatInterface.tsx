@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare, Settings } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare, Settings, Copy, Check, Settings2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Message {
@@ -285,7 +286,7 @@ export function ChatInterface() {
                   <div
                     key={msg.id}
                     className={cn(
-                      "flex gap-3",
+                      "flex gap-3 group",
                       msg.role === 'user' && "flex-row-reverse"
                     )}
                   >
@@ -294,17 +295,23 @@ export function ChatInterface() {
                         {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
                       </AvatarFallback>
                     </Avatar>
-                    <Card className={cn(
-                      "max-w-[80%]",
-                      msg.role === 'user' && "bg-blue-500 text-white border-blue-500"
-                    )}>
-                      <CardContent className="p-3">
-                        <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                          {msg.content}
-                          {msg.id.startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
-                        </p>
-                      </CardContent>
-                    </Card>
+                    <div className="flex flex-col max-w-[70%]">
+                      <Card className={cn(
+                        "relative",
+                        msg.role === 'user' && "bg-blue-500 text-white border-blue-500"
+                      )}>
+                        <CardContent className="p-3">
+                          <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                            {msg.content}
+                            {msg.id.startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
+                          </p>
+                        </CardContent>
+                        {/* 复制按钮 */}
+                        {msg.content && (
+                          <CopyButton text={msg.content} />
+                        )}
+                      </Card>
+                    </div>
                   </div>
                 ))
               )}
@@ -350,5 +357,34 @@ export function ChatInterface() {
         </div>
       </div>
     </div>
+  );
+}
+
+// 复制按钮组件
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy:', err);
+    }
+  };
+
+  return (
+    <button
+      onClick={handleCopy}
+      className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity p-1.5 rounded-md hover:bg-black/10 text-inherit"
+      title="复制内容"
+    >
+      {copied ? (
+        <Check className="w-3.5 h-3.5" />
+      ) : (
+        <Copy className="w-3.5 h-3.5" />
+      )}
+    </button>
   );
 }
