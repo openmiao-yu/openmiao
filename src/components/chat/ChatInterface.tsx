@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare, Settings, Copy, Check, Settings2, Home } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { MarkdownPreview } from '@/components/ui/markdown-editor';
 
 interface Message {
   id: string;
@@ -312,10 +313,16 @@ export function ChatInterface() {
                         msg.role === 'user' && "bg-blue-500 text-white border-blue-500"
                       )}>
                         <CardContent className="p-3">
-                          <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                            {msg.content}
-                            {String(msg.id).startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
-                          </p>
+                          {msg.role === 'assistant' && msg.content ? (
+                            <div className="prose prose-sm max-w-none [&_strong]:font-bold [&_em]:italic [&_u]:underline">
+                              <MarkdownPreview content={msg.content} />
+                            </div>
+                          ) : (
+                            <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                              {msg.content}
+                              {String(msg.id).startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
+                            </p>
+                          )}
                         </CardContent>
                         {/* 复制按钮 */}
                         {msg.content && (

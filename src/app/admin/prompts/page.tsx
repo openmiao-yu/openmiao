@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ArrowLeft, Plus, Edit, Trash2, History, Eye, EyeOff, Check, Loader2, Clock, User, MessageSquare, Eye as PreviewIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { RichTextPreview, RichTextEditorComponent } from '@/components/ui/rich-text-editor';
+import { MarkdownEditor, MarkdownPreview } from '@/components/ui/markdown-editor';
 
 interface PromptVersion {
   id: number;
@@ -348,10 +348,10 @@ export default function PromptsAdminPage() {
               <label className="text-sm font-medium">
                 提示词内容 * 
                 <span className="text-gray-400 font-normal ml-2">
-                  （支持加粗、斜体、下划线等格式）
+                  （使用工具栏添加加粗、斜体等格式）
                 </span>
               </label>
-              <RichTextEditorComponent
+              <MarkdownEditor
                 value={formData.content}
                 onChange={(value) => setFormData({ ...formData, content: value })}
                 placeholder="输入 AI 提示词内容..."
@@ -375,15 +375,7 @@ export default function PromptsAdminPage() {
                 <PreviewIcon className="w-4 h-4 text-gray-500" />
                 <label className="text-sm font-medium">格式预览</label>
               </div>
-              <Card className="bg-gray-50">
-                <CardContent className="p-4">
-                  {formData.content ? (
-                    <RichTextPreview content={formData.content} />
-                  ) : (
-                    <p className="text-gray-400">请输入提示词内容...</p>
-                  )}
-                </CardContent>
-              </Card>
+              <MarkdownPreview content={formData.content} />
             </div>
           </div>
           <DialogFooter>
