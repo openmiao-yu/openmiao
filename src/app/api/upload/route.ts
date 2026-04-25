@@ -76,14 +76,33 @@ async function parseDocx(buffer: Buffer): Promise<string> {
 // 解析 Excel/CSV
 async function parseExcel(buffer: Buffer): Promise<string> {
   try {
-    const workbook = XLSX.read(buffer, { type: 'buffer' });
+    const workbook = XLSX.read(buffer, { 
+      type: 'buffer',
+      cellDates: true,
+      cellNF: true,
+    });
     const sheets: string[] = [];
 
     for (const sheetName of workbook.SheetNames) {
       const sheet = workbook.Sheets[sheetName];
-      const data = XLSX.utils.sheet_to_csv(sheet);
-      if (data.trim()) {
-        sheets.push(`【Sheet: ${sheetName}】\n${data}`);
+      // 使用 sheet_to_json 然后转换为 CSV，这样可以更好地处理中文
+      const data = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
+      
+      if (data && data.length > 0) {
+        // 转换为 CSV 格式
+        const csvData = data.map((row) => 
+          row.map((cell: any) => {
+            if (cell === null || cell === undefined) return '';
+            const cellStr = String(cell);
+            // 如果单元格包含逗号、引号或换行，需要用引号包裹
+            if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
+              return `"${cellStr.replace(/"/g, '""')}"`;
+            }
+            return cellStr;
+          }).join(',')
+        ).join('\n');
+        
+        sheets.push(`【Sheet: ${sheetName}】\n${csvData}`);
       }
     }
 
@@ -96,7 +115,22 @@ async function parseExcel(buffer: Buffer): Promise<string> {
 
 // 解析纯文本
 async function parseTxt(buffer: Buffer): Promise<string> {
-  return buffer.toString('utf-8');
+  // 检测 UTF-8 BOM
+  if (buffer[0] === 0xEF && buffer[1] === 0xBB && buffer[2] === 0xBF) {
+    return buffer.toString('utf-8').slice(1);
+  }
+  // 尝试 UTF-8 解码
+  try {
+    const str = buffer.toString('utf-8');
+    // 检查是否包含乱码特征（出现大量替换字符）
+    if ((str.match(/\uFFFD/g) || []).length > str.length * 0.1) {
+      // UTF-8 解码失败率太高，使用 latin1 作为后备
+      return buffer.toString('latin1');
+    }
+    return str;
+  } catch {
+    return buffer.toString('latin1');
+  }
 }
 
 // 处理单个文件

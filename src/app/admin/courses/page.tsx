@@ -645,8 +645,8 @@ export default function CoursesAdminPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="10">10条/页</SelectItem>
-                <SelectItem value="20">20条/页</SelectItem>
                 <SelectItem value="50">50条/页</SelectItem>
+                <SelectItem value="100">100条/页</SelectItem>
               </SelectContent>
             </Select>
             <Button
