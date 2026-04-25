@@ -148,7 +148,34 @@ export async function POST(request: NextRequest) {
     if (docsErr) throw new Error(`获取知识库失败: ${docsErr.message}`);
     console.log('[Chat] 知识库文档数量:', allDocs?.length || 0);
 
-    // 3. 基于关键词计算相关性并排序
+    // 3. 获取所有课程数据
+    const { data: allCourses, error: coursesErr } = await supabase
+      .from('courses')
+      .select('id, course_name, course_description, region, start_date, end_date, days, price, price_unit, instructor, course_url')
+      .order('start_date', { ascending: false });
+
+    if (coursesErr) {
+      console.log('[Chat] 课程表查询失败（可能表不存在）:', coursesErr.message);
+    } else {
+      console.log('[Chat] 课程数量:', allCourses?.length || 0);
+    }
+
+    // 4. 构建课程上下文（始终包含所有课程）
+    let coursesContext = '';
+    if (allCourses && allCourses.length > 0) {
+      coursesContext = allCourses.map((course: any) => {
+        return `【课程名称】${course.course_name}
+【课程描述】${course.course_description || '暂无描述'}
+【培训地区】${course.region || '待定'}
+【开课时间】${course.start_date || '待定'} ~ ${course.end_date || course.start_date || '待定'}
+【课程天数】${course.days ? course.days + '天' : '待定'}
+【课程费用】${course.price ? course.price + (course.price_unit || '元') : '待定'}
+【讲师】${course.instructor || '待定'}
+【课程链接】${course.course_url || '暂无'}`;
+      }).join('\n\n----------\n\n');
+    }
+
+    // 5. 基于关键词计算文档相关性并排序
     let relevantDocs = allDocs || [];
     if (keywords.length > 0 && relevantDocs.length > 0) {
       const scoredDocs: Array<{ id: any; title: any; content: any; category: any; relevance: number }> = relevantDocs.map(doc => ({
@@ -180,10 +207,10 @@ export async function POST(request: NextRequest) {
       console.log('[Chat] 无关键词匹配，返回最近文档:', relevantDocs.length);
     }
 
-    // 4. 限制上下文中的文档数量（最多3篇，避免超出token限制）
+    // 6. 限制上下文中的文档数量（最多3篇，避免超出token限制）
     const topDocs = relevantDocs.slice(0, 3);
     
-    // 构建上下文
+    // 构建文档上下文
     let context = '';
     if (topDocs.length > 0) {
       context = topDocs.map((doc: { id: number; title: string; content: string; category: string }) => 
@@ -235,15 +262,19 @@ export async function POST(request: NextRequest) {
 【严格的知识库约束 - 必须遵守】
 ${knowledgeContext}
 
+【课程数据 - 必须基于此回答】
+${coursesContext || '【暂无课程数据】'}
+
 【回答规则】
-1. 🔴 严格基于上方"知识库内容"回答，不要添加任何库外信息
-2. 🔴 如果知识库中无相关信息，必须明确告知用户
-3. 🔴 严禁胡编乱造、凭空臆测
-4. 🔴 回答要专业、准确、有条理
+1. 🔴 严格基于上方"课程数据"和"知识库内容"回答，不要添加任何库外信息
+2. 🔴 关于课程的问题，必须从"课程数据"中查找，禁止编造课程名称、时间、费用等信息
+3. 🔴 如果知识库和课程数据中都没有相关信息，必须明确告知用户
+4. 🔴 严禁胡编乱造、凭空臆测
+5. 🔴 回答要专业、准确、有条理
 
 【回答格式】
 - 确认理解用户问题
-- 基于知识库给出具体答案
+- 基于知识库和课程数据给出具体答案
 - 如无相关信息，直接说明`;
     }
     
