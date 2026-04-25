@@ -10,6 +10,29 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ArrowLeft, Plus, Edit, Trash2, Eye, Loader2, Upload, Download, Search, FileText, X, Check, ChevronDown, ChevronUp, File, FileSpreadsheet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+// 安全的时间格式化函数
+function formatDateTime(dateStr: string | null | undefined): string {
+  if (!dateStr || dateStr === 'null' || dateStr === 'undefined') {
+    return '-';
+  }
+  try {
+    const date = new Date(dateStr);
+    // 检查是否是有效日期
+    if (isNaN(date.getTime())) {
+      return '-';
+    }
+    return date.toLocaleDateString('zh-CN', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return '-';
+  }
+}
+
 interface Document {
   id: number;
   title: string;
@@ -488,11 +511,7 @@ export function KnowledgeBaseAdmin() {
                                     <div className="truncate">{doc.content.slice(0, 50)}...</div>
                                   </TableCell>
                                   <TableCell className="text-gray-400 text-sm">
-                                    {doc.updated_at 
-                                      ? new Date(doc.updated_at).toLocaleDateString('zh-CN')
-                                      : doc.created_at 
-                                        ? new Date(doc.created_at).toLocaleDateString('zh-CN')
-                                        : '-'}
+                                    {formatDateTime(doc.updated_at || doc.created_at)}
                                   </TableCell>
                                   <TableCell>
                                     <div className="flex items-center gap-1">
