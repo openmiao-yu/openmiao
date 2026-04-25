@@ -108,6 +108,7 @@ export async function POST(request: NextRequest) {
     // ========== 改进的 RAG 检索 ==========
     // 1. 提取用户问题的关键词
     const keywords = extractKeywords(message);
+    console.log('[Chat] 提取的关键词:', keywords);
     
     // 2. 获取所有知识库文档
     const { data: allDocs, error: docsErr } = await supabase
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
       .order('created_at', { ascending: false });
 
     if (docsErr) throw new Error(`获取知识库失败: ${docsErr.message}`);
+    console.log('[Chat] 知识库文档数量:', allDocs?.length || 0);
 
     // 3. 基于关键词计算相关性并排序
     let relevantDocs = allDocs || [];
@@ -125,14 +127,23 @@ export async function POST(request: NextRequest) {
         relevance: calculateRelevance(doc, keywords)
       }));
       
-      // 过滤掉相关性为0的文档，保留相关性 > 0 的
-      const minRelevanceThreshold = 1;
+      // 降低阈值，确保能匹配到更多文档
+      const minRelevanceThreshold = 0.5;
       scoredDocs.sort((a, b) => b.relevance - a.relevance);
       relevantDocs = scoredDocs.filter(d => d.relevance >= minRelevanceThreshold);
+      
+      console.log('[Chat] 检索到的相关文档:', relevantDocs.length);
+      relevantDocs.forEach((doc, i) => {
+        console.log(`[Chat] 文档${i+1}: ${doc.title}, 相关性: ${doc.relevance}`);
+      });
+    } else if (relevantDocs.length > 0) {
+      // 如果没有关键词匹配，仍然返回最近的文档作为参考
+      relevantDocs = relevantDocs.slice(0, 3);
+      console.log('[Chat] 无关键词匹配，返回最近文档:', relevantDocs.length);
     }
 
-    // 4. 限制上下文中的文档数量（最多5篇，避免超出token限制）
-    const topDocs = relevantDocs.slice(0, 5);
+    // 4. 限制上下文中的文档数量（最多3篇，避免超出token限制）
+    const topDocs = relevantDocs.slice(0, 3);
     
     // 构建上下文
     let context = '';
@@ -140,8 +151,15 @@ export async function POST(request: NextRequest) {
       context = topDocs.map((doc: { id: number; title: string; content: string; category: string }) => 
         `[${doc.category || '通用'}] ${doc.title}\n${doc.content}`
       ).join('\n\n---\n\n');
+      console.log('[Chat] 上下文长度:', context.length);
+    } else {
+      console.log('[Chat] 未检索到相关文档');
     }
 
+    // 构建系统提示（强化约束）
+    // 知识库上下文（始终传递，即使为空）
+    const knowledgeContext = topDocs.length > 0 ? context : '【无相关内容】根据培训知识库，当前没有找到与用户问题直接相关的内容。';
+    
     // 获取激活的提示词模板
     const { data: promptData } = await supabase
       .from('prompt_templates')
@@ -150,44 +168,48 @@ export async function POST(request: NextRequest) {
       .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-
-    // 构建系统提示（强化约束）
+    
     let systemPrompt = '';
-    const knowledgeContext = context || '（当前知识库中暂无相关内容）';
     
     if (promptData?.content) {
-      // 替换提示词中的变量
+      // 使用自定义提示词模板
       let promptContent = promptData.content
         .replace(/\{\{knowledge\}\}/g, knowledgeContext)
         .replace(/\{\{question\}\}/g, message);
       
-      // 如果提示词中没有 {{knowledge}} 变量，自动追加知识库内容
-      if (!promptData.content.includes('{{knowledge}}') && topDocs.length > 0) {
-        promptContent += `\n\n【知识库内容】\n请严格基于以下知识库内容回答用户问题，如果知识库中没有相关信息，请明确告知用户。\n\n${knowledgeContext}`;
+      // 如果提示词中没有 {{knowledge}} 变量，在末尾追加
+      if (!promptData.content.includes('{{knowledge}}')) {
+        promptContent += `\n\n【必须遵守的知识库约束】\n${knowledgeContext}`;
       }
+      
+      // 追加强制约束
+      promptContent += `\n\n【强制规则】
+1. 你必须严格按照上方"知识库内容"或刚提供的文档信息回答问题
+2. 绝对不能编造、推测或添加知识库中没有的信息
+3. 如果知识库中无相关信息，必须明确回复："抱歉，知识库中暂无此问题的解答，建议您联系客服获取帮助。"
+4. 所有回答必须以知识库内容为依据`;
       
       systemPrompt = promptContent;
     } else {
       // 使用强化版默认提示词
-      systemPrompt = `【重要角色设定】
-你是一个专业的培训行业智能助手，名叫"喵仟仟"。你的职责是基于给定的知识库内容，准确、专业地回答用户关于培训课程的问题。
+      systemPrompt = `你是一个专业的培训行业智能助手"喵仟仟"。你的核心职责是准确回答用户的培训相关问题。
 
-【核心规则 - 必须遵守】
-1. 🔴 回答必须严格基于以下"知识库内容"中的信息
-2. 🔴 如果知识库中有相关信息，必须引用并总结对应内容回答
-3. 🔴 如果知识库中没有相关内容，必须明确告知用户："抱歉，根据当前知识库，我没有找到相关信息，建议您咨询培训顾问或客服获取帮助。"
-4. 🔴 严禁编造、臆测知识库中不存在的信息
-5. 🔴 回答要专业、友好、有耐心
-
-【知识库内容】
+【严格的知识库约束 - 必须遵守】
 ${knowledgeContext}
 
-【回答格式建议】
-- 先确认是否理解用户问题
-- 如有相关知识，给出具体答案
-- 如无相关知识，明确说明并提供替代建议
-- 可以适当追问以获取更精准的回答`;
+【回答规则】
+1. 🔴 严格基于上方"知识库内容"回答，不要添加任何库外信息
+2. 🔴 如果知识库中无相关信息，必须明确告知用户
+3. 🔴 严禁胡编乱造、凭空臆测
+4. 🔴 回答要专业、准确、有条理
+
+【回答格式】
+- 确认理解用户问题
+- 基于知识库给出具体答案
+- 如无相关信息，直接说明`;
     }
+    
+    console.log('[Chat] 系统提示词长度:', systemPrompt.length);
 
     // 构建消息列表
     const messages = [
