@@ -314,7 +314,7 @@ export function ChatInterface() {
                         <CardContent className="p-3">
                           <p className="whitespace-pre-wrap text-sm leading-relaxed">
                             {msg.content}
-                            {msg.id.startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
+                            {String(msg.id).startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
                           </p>
                         </CardContent>
                         {/* 复制按钮 */}
