@@ -64,7 +64,6 @@ export function RichTextEditorComponent({
   return (
     <div className={`rich-text-editor ${className}`}>
       <style jsx global>{`
-        @import 'react-quill/dist/quill.snow.css';
         .rich-text-editor .ql-toolbar {
           border-top-left-radius: 0.375rem;
           border-top-right-radius: 0.375rem;
@@ -97,6 +96,10 @@ export function RichTextEditorComponent({
           border-radius: 0.375rem;
           box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
         }
+      `}</style>
+      {/* 导入 Quill CSS */}
+      <style>{`
+        @import url('https://cdn.quilljs.com/1.3.7/quill.snow.css');
       `}</style>
       <RichTextEditorInternal
         value={value}
