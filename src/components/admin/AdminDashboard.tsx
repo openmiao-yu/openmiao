@@ -1,0 +1,181 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield } from 'lucide-react';
+
+interface Counts {
+  documents: number;
+  users: number;
+  conversations: number;
+}
+
+export function AdminDashboard() {
+  const [counts, setCounts] = useState<Counts>({ documents: 0, users: 0, conversations: 0 });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadCounts() {
+      try {
+        const [docsRes, usersRes, convRes] = await Promise.all([
+          fetch('/api/documents'),
+          fetch('/api/users'),
+          fetch('/api/conversations'),
+        ]);
+        const docs = await docsRes.json();
+        const users = await usersRes.json();
+        const conv = await convRes.json();
+        setCounts({
+          documents: docs.data?.length || 0,
+          users: users.data?.length || 0,
+          conversations: conv.data?.length || 0,
+        });
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadCounts();
+  }, []);
+
+  const menuItems = [
+    {
+      title: '知识库管理',
+      description: '管理培训文档、FAQ和操作指南',
+      href: '/admin/documents',
+      icon: BookOpen,
+      color: 'bg-blue-500',
+    },
+    {
+      title: '用户管理',
+      description: '查看注册用户、会员管理',
+      href: '/admin/users',
+      icon: Users,
+      color: 'bg-green-500',
+    },
+    {
+      title: '提示词管理',
+      description: '配置 AI 回答策略和模板',
+      href: '/admin/prompts',
+      icon: Settings,
+      color: 'bg-purple-500',
+    },
+    {
+      title: 'Token 统计',
+      description: '查看 Token 消耗和使用趋势',
+      href: '/admin/stats',
+      icon: BarChart3,
+      color: 'bg-orange-500',
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* 顶部导航 */}
+      <header className="bg-white border-b border-gray-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-16">
+            <div className="flex items-center gap-4">
+              <MessageSquare className="w-8 h-8 text-blue-600" />
+              <div>
+                <h1 className="text-xl font-bold">管理后台</h1>
+                <p className="text-sm text-gray-500">喵仟仟-专业培训助手</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link href="/">
+                <Button variant="outline" size="sm">
+                  返回首页
+                </Button>
+              </Link>
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <Shield className="w-4 h-4" />
+                <span>管理员</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* 统计卡片 */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">知识库文档</CardTitle>
+              <BookOpen className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+              ) : (
+                <div className="text-2xl font-bold">{counts.documents}</div>
+              )}
+              <p className="text-xs text-gray-500 mt-1">篇文档已入库</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">注册用户</CardTitle>
+              <Users className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+              ) : (
+                <div className="text-2xl font-bold">{counts.users}</div>
+              )}
+              <p className="text-xs text-gray-500 mt-1">位用户已注册</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-gray-500">对话会话</CardTitle>
+              <MessageSquare className="w-4 h-4 text-gray-400" />
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+              ) : (
+                <div className="text-2xl font-bold">{counts.conversations}</div>
+              )}
+              <p className="text-xs text-gray-500 mt-1">次对话已记录</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* 管理菜单 */}
+        <h2 className="text-lg font-semibold mb-4">管理功能</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          {menuItems.map(item => (
+            <Link key={item.href} href={item.href}>
+              <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full">
+                <CardHeader className="flex flex-row items-center gap-4">
+                  <div className={cn('p-3 rounded-lg', item.color)}>
+                    <item.icon className="w-6 h-6 text-white" />
+                  </div>
+                  <CardTitle className="text-lg">{item.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <CardDescription>{item.description}</CardDescription>
+                  <div className="flex items-center text-blue-600 text-sm mt-4">
+                    进入管理 <ArrowRight className="w-4 h-4 ml-1" />
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function cn(...classes: (string | undefined | false)[]) {
+  return classes.filter(Boolean).join(' ');
+}

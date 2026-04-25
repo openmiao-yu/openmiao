@@ -142,6 +142,26 @@ export const prompt_versions = pgTable(
   ]
 );
 
+// Token 使用统计表
+export const token_usage = pgTable(
+  "token_usage",
+  {
+    id: serial().primaryKey(),
+    date: varchar("date", { length: 10 }).notNull(),           // 日期 YYYY-MM-DD
+    conversations: integer("conversations").default(0),        // 对话次数
+    user_messages: integer("user_messages").default(0),        // 用户消息数
+    assistant_messages: integer("assistant_messages").default(0), // AI 消息数
+    input_tokens: integer("input_tokens").default(0),         // 输入 Token 数
+    output_tokens: integer("output_tokens").default(0),        // 输出 Token 数
+    total_tokens: integer("total_tokens").default(0),          // 总 Token 数
+    created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("token_usage_date_idx").on(table.date),
+    index("token_usage_created_at_idx").on(table.created_at),
+  ]
+);
+
 export const healthCheck = pgTable("health_check", {
 	id: serial().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),

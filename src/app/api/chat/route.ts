@@ -142,6 +142,19 @@ ${context}`;
               fullResponse += text;
               controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content: text })}\n\n`));
             }
+            // 记录 Token 使用（如果有）
+            if (chunk.usage) {
+              const usage = chunk.usage as { input_tokens?: number; output_tokens?: number };
+              // 异步记录，不阻塞响应
+              fetch(`${process.env.COZE_PROJECT_DOMAIN_DEFAULT || 'http://localhost:5000'}/api/stats/usage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  input_tokens: usage.input_tokens || 0,
+                  output_tokens: usage.output_tokens || 0,
+                }),
+              }).catch(() => {});
+            }
           }
 
           // 保存 AI 响应
