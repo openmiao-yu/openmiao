@@ -157,9 +157,16 @@ export async function POST(request: NextRequest) {
     
     if (promptData?.content) {
       // 替换提示词中的变量
-      systemPrompt = promptData.content
+      let promptContent = promptData.content
         .replace(/\{\{knowledge\}\}/g, knowledgeContext)
         .replace(/\{\{question\}\}/g, message);
+      
+      // 如果提示词中没有 {{knowledge}} 变量，自动追加知识库内容
+      if (!promptData.content.includes('{{knowledge}}') && topDocs.length > 0) {
+        promptContent += `\n\n【知识库内容】\n请严格基于以下知识库内容回答用户问题，如果知识库中没有相关信息，请明确告知用户。\n\n${knowledgeContext}`;
+      }
+      
+      systemPrompt = promptContent;
     } else {
       // 使用强化版默认提示词
       systemPrompt = `【重要角色设定】
