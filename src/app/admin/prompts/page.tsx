@@ -4,13 +4,13 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ArrowLeft, Plus, Edit, Trash2, History, Eye, EyeOff, Check, Loader2, Clock, User, MessageSquare } from 'lucide-react';
+import { ArrowLeft, Plus, Edit, Trash2, History, Eye, EyeOff, Check, Loader2, Clock, User, MessageSquare, Eye as PreviewIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { RichTextPreview, RichTextEditorComponent } from '@/components/ui/rich-text-editor';
 
 interface PromptVersion {
   id: number;
@@ -348,14 +348,13 @@ export default function PromptsAdminPage() {
               <label className="text-sm font-medium">
                 提示词内容 * 
                 <span className="text-gray-400 font-normal ml-2">
-                  （支持使用 {"{{variable}}"} 定义变量）
+                  （支持加粗、斜体、下划线等格式）
                 </span>
               </label>
-              <Textarea
-                placeholder="输入 AI 提示词..."
+              <RichTextEditorComponent
                 value={formData.content}
-                onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                className="min-h-[300px] font-mono text-sm"
+                onChange={(value) => setFormData({ ...formData, content: value })}
+                placeholder="输入 AI 提示词内容..."
               />
             </div>
 
@@ -372,12 +371,17 @@ export default function PromptsAdminPage() {
 
             {/* 预览 */}
             <div className="space-y-2">
-              <label className="text-sm font-medium">预览</label>
+              <div className="flex items-center gap-2">
+                <PreviewIcon className="w-4 h-4 text-gray-500" />
+                <label className="text-sm font-medium">格式预览</label>
+              </div>
               <Card className="bg-gray-50">
                 <CardContent className="p-4">
-                  <pre className="text-sm whitespace-pre-wrap text-gray-600">
-                    {formData.content || '请输入提示词内容...'}
-                  </pre>
+                  {formData.content ? (
+                    <RichTextPreview content={formData.content} />
+                  ) : (
+                    <p className="text-gray-400">请输入提示词内容...</p>
+                  )}
                 </CardContent>
               </Card>
             </div>
