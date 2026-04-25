@@ -47,11 +47,9 @@ export function SimpleKnowledgeBaseAdmin() {
 
   // 上传相关状态
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCategory, setUploadCategory] = useState('general');
   const [uploading, setUploading] = useState(false);
-  const [uploadResult, setUploadResult] = useState<{ success: boolean; message: string } | null>(null);
 
   // 编辑相关状态
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -91,7 +89,11 @@ export function SimpleKnowledgeBaseAdmin() {
 
   // 上传文件
   const handleUpload = async () => {
-    if (!uploadFile) {
+    // 从 ref 获取文件
+    const fileInput = fileInputRef.current;
+    const file = fileInput?.files?.[0];
+    
+    if (!file) {
       alert('请选择要上传的文件');
       return;
     }
@@ -99,7 +101,7 @@ export function SimpleKnowledgeBaseAdmin() {
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append('file', uploadFile);
+      formData.append('file', file);
       if (uploadTitle) formData.append('title', uploadTitle);
       if (uploadCategory) formData.append('category', uploadCategory);
 
@@ -111,18 +113,18 @@ export function SimpleKnowledgeBaseAdmin() {
       const result = await res.json();
 
       if (result.success) {
-        setUploadResult({ success: true, message: '文件上传成功！' });
-        setUploadDialogOpen(false);
-        setUploadFile(null);
+        alert('文件上传成功！');
+        // 重置表单
         setUploadTitle('');
         setUploadCategory('general');
-        if (fileInputRef.current) fileInputRef.current.value = '';
+        setUploadDialogOpen(false);
+        if (fileInput) fileInput.value = '';
         await loadDocuments();
       } else {
-        setUploadResult({ success: false, message: result.error || '上传失败' });
+        alert(result.error || '上传失败');
       }
     } catch (err: any) {
-      setUploadResult({ success: false, message: err.message || '上传失败' });
+      alert(err.message || '上传失败');
     } finally {
       setUploading(false);
     }
@@ -276,7 +278,6 @@ export function SimpleKnowledgeBaseAdmin() {
                 onClick={() => {
                   setUploadTitle('');
                   setUploadCategory('general');
-                  setUploadResult(null);
                   setUploadDialogOpen(true);
                 }}
               >
@@ -430,7 +431,15 @@ export function SimpleKnowledgeBaseAdmin() {
                 ref={fileInputRef}
                 type="file"
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
-                onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                onChange={(e) => {
+                  // 文件选择后直接使用
+                  if (e.target.files?.[0]) {
+                    // 自动填充标题为文件名
+                    if (!uploadTitle) {
+                      setUploadTitle(e.target.files[0].name.replace(/\.[^/.]+$/, ''));
+                    }
+                  }
+                }}
                 className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
               />
             </div>
@@ -454,17 +463,12 @@ export function SimpleKnowledgeBaseAdmin() {
                 placeholder="请输入分类名称"
               />
             </div>
-            {uploadResult && (
-              <div className={`p-3 rounded ${uploadResult.success ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                {uploadResult.message}
-              </div>
-            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleUpload} disabled={uploading || !uploadFile}>
+            <Button onClick={handleUpload} disabled={uploading}>
               {uploading ? '上传中...' : '上传'}
             </Button>
           </DialogFooter>
