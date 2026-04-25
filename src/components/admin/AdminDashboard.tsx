@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield, GraduationCap } from 'lucide-react';
+import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield, GraduationCap, Database } from 'lucide-react';
 
 interface Counts {
   documents: number;
@@ -80,6 +80,13 @@ export function AdminDashboard() {
       href: '/admin/stats',
       icon: BarChart3,
       color: 'bg-orange-500',
+    },
+    {
+      title: '数据备份',
+      description: '导出/恢复数据，防止部署丢失',
+      href: '/admin/backup',
+      icon: Database,
+      color: 'bg-red-500',
     },
   ];
 
