@@ -419,7 +419,7 @@ export function SimpleKnowledgeBaseAdmin() {
           <DialogHeader>
             <DialogTitle>上传文件</DialogTitle>
             <DialogDescription>
-              支持 PDF、Word (.doc/.docx)、Excel (.xls/.xlsx)、TXT 等格式
+              支持 PDF、Word (.doc/.docx)、Excel (.xls/.xlsx)、CSV、TXT 等格式
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
@@ -430,7 +430,7 @@ export function SimpleKnowledgeBaseAdmin() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
                 onChange={(e) => {
                   // 文件选择后直接使用
                   if (e.target.files?.[0]) {
