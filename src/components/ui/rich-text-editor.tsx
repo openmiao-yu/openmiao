@@ -10,7 +10,7 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-// 富文本编辑器组件
+// 富文本编辑器组件 - 使用普通文本框
 export function RichTextEditorComponent({
   value,
   onChange,
