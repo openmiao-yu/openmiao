@@ -1,0 +1,350 @@
+'use client';
+
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at?: string;
+}
+
+interface Conversation {
+  session_id: string;
+  title: string;
+  messages?: Message[];
+}
+
+export function ChatInterface() {
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [currentSession, setCurrentSession] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const scrollToBottom = useCallback(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages, scrollToBottom]);
+
+  // 加载会话列表
+  useEffect(() => {
+    loadConversations();
+  }, []);
+
+  const loadConversations = async () => {
+    try {
+      const res = await fetch('/api/conversations', { method: 'POST' });
+      const data = await res.json();
+      if (data.data) {
+        setConversations(data.data);
+      }
+    } catch (error) {
+      console.error('Failed to load conversations:', error);
+    }
+  };
+
+  // 加载历史消息
+  const loadMessages = async (sessionId: string) => {
+    try {
+      const res = await fetch(`/api/conversations?session_id=${sessionId}`);
+      const data = await res.json();
+      if (data.data) {
+        setMessages(data.data.messages || []);
+        setCurrentSession(sessionId);
+      }
+    } catch (error) {
+      console.error('Failed to load messages:', error);
+    }
+  };
+
+  // 开始新对话
+  const startNewChat = () => {
+    setCurrentSession(null);
+    setMessages([]);
+    setInput('');
+  };
+
+  // 删除对话
+  const deleteConversation = async (sessionId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await fetch(`/api/conversations?session_id=${sessionId}`, { method: 'DELETE' });
+      setConversations(prev => prev.filter(c => c.session_id !== sessionId));
+      if (currentSession === sessionId) {
+        startNewChat();
+      }
+    } catch (error) {
+      console.error('Failed to delete conversation:', error);
+    }
+  };
+
+  // 发送消息
+  const sendMessage = async () => {
+    if (!input.trim() || isLoading) return;
+
+    const userMessage = input.trim();
+    setInput('');
+    setIsLoading(true);
+
+    // 立即显示用户消息
+    const tempUserMsg: Message = {
+      id: `temp-${Date.now()}`,
+      role: 'user',
+      content: userMessage,
+      created_at: new Date().toISOString()
+    };
+    setMessages(prev => [...prev, tempUserMsg]);
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: userMessage,
+          session_id: currentSession
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to send message');
+      }
+
+      // 获取新的 session_id
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error('No response body');
+
+      let assistantContent = '';
+      let newSessionId = currentSession;
+      const assistantMsgId = `assistant-${Date.now()}`;
+
+      // 添加空的助手消息
+      setMessages(prev => [...prev, {
+        id: assistantMsgId,
+        role: 'assistant',
+        content: ''
+      }]);
+
+      const decoder = new TextDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6);
+            if (data === '[DONE]') {
+              // 获取新的 session_id
+              const convRes = await fetch('/api/conversations', { method: 'POST' });
+              const convData = await convRes.json();
+              if (convData.data && convData.data.length > 0) {
+                newSessionId = convData.data[0].session_id;
+                
+                // 检查是否是新建的对话
+                if (!currentSession && convData.data[0].session_id) {
+                  setCurrentSession(convData.data[0].session_id);
+                  setConversations(prev => [convData.data[0], ...prev]);
+                }
+              }
+              continue;
+            }
+
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.content) {
+                assistantContent += parsed.content;
+                setMessages(prev => prev.map(msg =>
+                  msg.id === assistantMsgId
+                    ? { ...msg, content: assistantContent }
+                    : msg
+                ));
+              }
+            } catch (e) {
+              // 忽略解析错误
+            }
+          }
+        }
+      }
+
+    } catch (error) {
+      console.error('Failed to send message:', error);
+      // 移除临时用户消息
+      setMessages(prev => prev.filter(m => m.id !== tempUserMsg.id));
+    } finally {
+      setIsLoading(false);
+      textareaRef.current?.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-gray-50">
+      {/* 侧边栏 */}
+      <div className={cn(
+        "w-72 bg-white border-r border-gray-200 flex flex-col transition-all duration-300",
+        !isSidebarOpen && "w-0 overflow-hidden"
+      )}>
+        <div className="p-4 border-b border-gray-200">
+          <Button onClick={startNewChat} className="w-full" size="sm">
+            <Plus className="w-4 h-4 mr-2" />
+            新建对话
+          </Button>
+        </div>
+
+        <ScrollArea className="flex-1">
+          <div className="p-2 space-y-1">
+            {conversations.map(conv => (
+              <div
+                key={conv.session_id}
+                onClick={() => loadMessages(conv.session_id)}
+                className={cn(
+                  "group flex items-center gap-2 p-3 rounded-lg cursor-pointer transition-colors",
+                  currentSession === conv.session_id
+                    ? "bg-blue-50 text-blue-700"
+                    : "hover:bg-gray-100"
+                )}
+              >
+                <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                <span className="flex-1 truncate text-sm">{conv.title}</span>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 opacity-0 group-hover:opacity-100"
+                  onClick={(e) => deleteConversation(conv.session_id, e)}
+                >
+                  <Trash2 className="w-3 h-3" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      </div>
+
+      {/* 主聊天区域 */}
+      <div className="flex-1 flex flex-col">
+        {/* 顶部栏 */}
+        <div className="h-14 border-b border-gray-200 bg-white flex items-center px-4 gap-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+          >
+            <MessageSquare className="w-5 h-5" />
+          </Button>
+          <div className="flex-1">
+            <h1 className="font-semibold text-lg">培训行业智能客服</h1>
+          </div>
+          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+            <Bot className="w-3 h-3 mr-1" />
+            AI 助手
+          </Badge>
+        </div>
+
+        {/* 消息区域 */}
+        <div className="flex-1 overflow-hidden">
+          <ScrollArea className="h-full p-4">
+            <div className="max-w-3xl mx-auto space-y-4">
+              {messages.length === 0 ? (
+                <div className="flex flex-col items-center justify-center h-96 text-gray-500">
+                  <Bot className="w-16 h-16 mb-4 text-gray-300" />
+                  <h2 className="text-xl font-medium mb-2">欢迎使用智能问答平台</h2>
+                  <p className="text-sm text-gray-400 text-center max-w-md">
+                    我是您的培训行业专属客服助手，基于知识库为您提供专业的问答服务。
+                    请在下方输入您的问题。
+                  </p>
+                </div>
+              ) : (
+                messages.map(msg => (
+                  <div
+                    key={msg.id}
+                    className={cn(
+                      "flex gap-3",
+                      msg.role === 'user' && "flex-row-reverse"
+                    )}
+                  >
+                    <Avatar className="w-8 h-8 flex-shrink-0">
+                      <AvatarFallback className={msg.role === 'user' ? "bg-blue-500 text-white" : "bg-green-500 text-white"}>
+                        {msg.role === 'user' ? <User className="w-4 h-4" /> : <Bot className="w-4 h-4" />}
+                      </AvatarFallback>
+                    </Avatar>
+                    <Card className={cn(
+                      "max-w-[80%]",
+                      msg.role === 'user' && "bg-blue-500 text-white border-blue-500"
+                    )}>
+                      <CardContent className="p-3">
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed">
+                          {msg.content}
+                          {msg.id.startsWith('assistant-') && !msg.content && <Loader2 className="w-4 h-4 animate-spin inline ml-2" />}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  </div>
+                ))
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+          </ScrollArea>
+        </div>
+
+        {/* 输入区域 */}
+        <div className="border-t border-gray-200 bg-white p-4">
+          <div className="max-w-3xl mx-auto">
+            <Card className="shadow-sm">
+              <CardContent className="p-3">
+                <div className="flex gap-2">
+                  <Textarea
+                    ref={textareaRef}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="请输入您的问题..."
+                    className="min-h-[60px] max-h-[200px] resize-none border-0 focus-visible:ring-0 p-0"
+                    disabled={isLoading}
+                  />
+                  <Button
+                    onClick={sendMessage}
+                    disabled={!input.trim() || isLoading}
+                    size="icon"
+                    className="h-[60px] w-[60px] flex-shrink-0"
+                  >
+                    {isLoading ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <Send className="w-5 h-5" />
+                    )}
+                  </Button>
+                </div>
+                <p className="text-xs text-gray-400 mt-2">
+                  按 Enter 发送，Shift + Enter 换行
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
