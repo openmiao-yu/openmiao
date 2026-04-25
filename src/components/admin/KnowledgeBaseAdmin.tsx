@@ -458,7 +458,7 @@ export function KnowledgeBaseAdmin() {
                                   <TableCell>
                                     {doc.file_url ? (
                                       <div className="flex items-center gap-1">
-                                        {getFileIcon(doc.file_type)}
+                                        {getFileIcon(doc.file_type || '')}
                                         <span className="text-xs text-gray-500 truncate max-w-[60px]">
                                           {doc.original_filename?.slice(-10) || '文件'}
                                         </span>
@@ -621,7 +621,7 @@ export function KnowledgeBaseAdmin() {
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <div className="flex items-center gap-2">
-              {viewingDoc?.file_url && getFileIcon(viewingDoc.file_type)}
+              {viewingDoc?.file_url && getFileIcon(viewingDoc.file_type || '')}
               <DialogTitle>{viewingDoc?.title}</DialogTitle>
             </div>
             <DialogDescription>

@@ -151,7 +151,7 @@ export async function POST(request: NextRequest) {
     // 3. 基于关键词计算相关性并排序
     let relevantDocs = allDocs || [];
     if (keywords.length > 0 && relevantDocs.length > 0) {
-      const scoredDocs = relevantDocs.map(doc => ({
+      const scoredDocs: Array<{ id: any; title: any; content: any; category: any; relevance: number }> = relevantDocs.map(doc => ({
         ...doc,
         relevance: calculateRelevance(doc, keywords)
       }));
@@ -172,7 +172,7 @@ export async function POST(request: NextRequest) {
       
       console.log('[Chat] 检索到的相关文档:', relevantDocs.length);
       relevantDocs.forEach((doc, i) => {
-        console.log(`[Chat] 文档${i+1}: ${doc.title}, 相关性: ${doc.relevance}`);
+        console.log(`[Chat] 文档${i+1}: ${doc.title}, 相关性: ${(doc as any).relevance}`);
       });
     } else if (relevantDocs.length > 0) {
       // 如果没有关键词匹配，仍然返回最近的文档作为参考
