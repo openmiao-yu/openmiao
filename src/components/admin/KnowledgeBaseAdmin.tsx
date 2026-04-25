@@ -14,7 +14,8 @@ import { Progress } from '@/components/ui/progress';
 import { 
   Plus, Edit, Trash2, Search, FileText, ArrowLeft, 
   Upload, Loader2, BookOpen, File, X, CheckCircle2, 
-  AlertCircle, UploadCloud, FileUp, FileText as FileTextIcon
+  AlertCircle, UploadCloud, FileUp, FileText as FileTextIcon,
+  Users
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -299,12 +300,18 @@ export function KnowledgeBaseAdmin() {
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <BookOpen className="w-6 h-6 text-blue-600" />
-              <h1 className="text-xl font-semibold">知识库管理后台</h1>
+              <h1 className="text-xl font-semibold">管理后台</h1>
             </div>
-            <Button onClick={openCreateDialog}>
-              <Plus className="w-4 h-4 mr-2" />
-              添加文档
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" onClick={() => window.location.href = '/admin/users'}>
+                <Users className="w-4 h-4 mr-2" />
+                用户管理
+              </Button>
+              <Button onClick={openCreateDialog}>
+                <Plus className="w-4 h-4 mr-2" />
+                添加文档
+              </Button>
+            </div>
           </div>
         </div>
       </header>

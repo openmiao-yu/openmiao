@@ -77,7 +77,73 @@
 | content | text | 消息内容 |
 | created_at | timestamp | 创建时间 |
 
+### users (用户表)
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | serial | 主键 |
+| email | varchar(255) | 邮箱 |
+| phone | varchar(20) | 手机号 |
+| password_hash | varchar(255) | 密码哈希 |
+| nickname | varchar(100) | 昵称 |
+| avatar_url | text | 头像URL |
+| wechat_openid | varchar(100) | 微信openid |
+| wechat_unionid | varchar(100) | 微信unionid |
+| member_type | varchar(20) | 会员类型 (free/basic/vip) |
+| member_expire_at | timestamp | 会员过期时间 |
+| is_verified | boolean | 是否认证 |
+| is_active | boolean | 是否启用 |
+| login_count | integer | 登录次数 |
+| last_login_at | timestamp | 最后登录时间 |
+| created_at | timestamp | 创建时间 |
+
+### sms_codes (短信验证码表)
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | serial | 主键 |
+| phone | varchar(20) | 手机号 |
+| code | varchar(10) | 验证码 |
+| type | varchar(20) | 类型 (login/register/bind_phone/reset_password) |
+| used | boolean | 是否已使用 |
+| expires_at | timestamp | 过期时间 |
+| created_at | timestamp | 创建时间 |
+
 ## API 接口
+
+### 用户认证 API
+
+#### POST /api/auth/register - 用户注册
+```json
+Request: { "email": "xxx", "password": "xxx", "phone": "xxx", "code": "xxx" }
+Response: { "success": true, "data": { "user": {...}, "token": "xxx" } }
+```
+
+#### POST /api/auth/login - 密码登录
+```json
+Request: { "email": "xxx", "password": "xxx" }
+Response: { "success": true, "data": { "user": {...}, "token": "xxx" } }
+```
+
+#### POST /api/auth/sms-login - 短信验证码登录
+```json
+Request: { "phone": "xxx", "code": "xxx" }
+Response: { "success": true, "data": { "user": {...}, "token": "xxx" } }
+```
+
+#### POST /api/auth/sms - 发送短信验证码
+```json
+Request: { "phone": "xxx", "type": "login|register" }
+Response: { "success": true, "data": { "message": "xxx" } }
+```
+
+#### POST /api/auth/wechat - 微信登录
+```json
+GET: 获取微信授权链接
+POST: 微信回调处理，返回用户信息
+```
+
+#### POST /api/auth/logout - 登出
+
+#### GET /api/auth/user - 获取当前用户
 
 ### POST /api/chat
 发送消息并获取流式响应
