@@ -223,19 +223,27 @@ export function SimpleKnowledgeBaseAdmin() {
     }
 
     try {
-      const res = await fetch(doc.file_url);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = doc.original_filename || doc.title;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      // 直接使用 window.open 下载签名 URL
+      // 签名 URL 本身带有下载指令，浏览器会自动下载
+      window.open(doc.file_url, '_blank');
     } catch (err) {
       console.error('Download error:', err);
-      alert('下载失败');
+      // 如果 window.open 失败，尝试 fetch 方式
+      try {
+        const res = await fetch(doc.file_url);
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = doc.original_filename || doc.title;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+      } catch (err2) {
+        console.error('Fallback download error:', err2);
+        alert('下载失败，请尝试右键另存为');
+      }
     }
   };
 

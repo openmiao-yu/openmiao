@@ -65,11 +65,26 @@ async function parsePdf(buffer: Buffer): Promise<string> {
 // 解析 Word 文档
 async function parseDocx(buffer: Buffer): Promise<string> {
   try {
+    // 同时提取纯文本和 HTML（保留格式）
     const result = await mammoth.extractRawText({ buffer });
+    const htmlResult = await mammoth.convertToHtml({ buffer });
+    
+    // 返回纯文本用于知识库搜索
     return result.value;
   } catch (error) {
     console.error('DOCX parse error:', error);
     throw new Error('Word 文档解析失败');
+  }
+}
+
+// 转换 Word 为 HTML（保留格式）
+async function convertDocxToHtml(buffer: Buffer): Promise<string> {
+  try {
+    const result = await mammoth.convertToHtml({ buffer });
+    return result.value;
+  } catch (error) {
+    console.error('DOCX to HTML error:', error);
+    throw new Error('Word 文档转换失败');
   }
 }
 
@@ -154,6 +169,8 @@ async function processFile(file: File, defaultCategory: string) {
 
   // 解析文件内容
   let content = '';
+  let htmlContent = ''; // 用于保留格式显示
+  
   switch (fileInfo.parser) {
     case 'pdf':
       content = await parsePdf(buffer);
@@ -161,6 +178,8 @@ async function processFile(file: File, defaultCategory: string) {
     case 'docx':
     case 'doc':
       content = await parseDocx(buffer);
+      // Word 文档生成 HTML 版本以保留格式
+      htmlContent = await convertDocxToHtml(buffer);
       break;
     case 'xlsx':
     case 'xls':
@@ -201,16 +220,24 @@ async function processFile(file: File, defaultCategory: string) {
   const { getSupabaseClient } = await import('@/storage/database/supabase-client');
   const supabase = getSupabaseClient();
 
+  // 构建插入数据
+  const insertData: any = {
+    title: docTitle,
+    content: content,
+    category: defaultCategory || '文档上传',
+    file_url: fileUrl,
+    original_filename: file.name,
+    file_type: fileInfo.parser,
+  };
+
+  // Word 文档额外保存 HTML 格式（保留格式）
+  if (htmlContent) {
+    insertData.html_content = htmlContent;
+  }
+
   const { data, error } = await supabase
     .from('documents')
-    .insert({
-      title: docTitle,
-      content: content,
-      category: defaultCategory || '文档上传',
-      file_url: fileUrl,
-      original_filename: file.name,
-      file_type: fileInfo.parser,
-    })
+    .insert(insertData)
     .select()
     .single();
 
