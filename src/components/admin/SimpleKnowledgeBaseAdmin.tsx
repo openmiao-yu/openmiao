@@ -104,7 +104,7 @@ export function SimpleKnowledgeBaseAdmin() {
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append('file', selectedFile);
+      formData.append('files', selectedFile); // 注意：后端期望的是 'files' 复数
       if (uploadTitle) formData.append('title', uploadTitle);
       if (uploadCategory) formData.append('category', uploadCategory);
 
