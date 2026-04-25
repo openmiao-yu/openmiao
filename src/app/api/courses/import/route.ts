@@ -7,36 +7,75 @@ function cleanCourseName(name: string) {
   return name.replace(/^《|》$/g, '').trim();
 }
 
-// 解析日期
-function parseDate(dateStr: string, month?: string): string | null {
-  if (!dateStr) return null;
+// 解析日期 - 支持多种格式
+function parseDate(dateStr: string, month?: string): { startDate: string | null; endDate: string | null } {
+  if (!dateStr) return { startDate: null, endDate: null };
   
   try {
     const year = 2026;
-    // 匹配如 "05/16", "13日", "15日-16日" 等格式
-    const dayMatch = dateStr.match(/(\d{1,2})[日号]/);
-    if (dayMatch) {
-      const day = parseInt(dayMatch[1]);
-      let monthNum = new Date().getMonth() + 1;
-      
-      if (month) {
-        const monthMatch = month.match(/(\d+)/);
-        if (monthMatch) {
-          monthNum = parseInt(monthMatch[1]);
-        }
+    let monthNum = new Date().getMonth() + 1;
+    
+    if (month) {
+      const monthMatch = month.match(/(\d+)/);
+      if (monthMatch) {
+        monthNum = parseInt(monthMatch[1]);
       }
-      
-      return `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
+    
+    // 预处理：移除括号内容
+    const cleanDateStr = dateStr.replace(/[（(][^）)]*[）)]/g, '').trim();
+    
+    // 格式1: "05/16" 或 "12/19" (斜杠分隔)
+    const slashMatch = cleanDateStr.match(/(\d{1,2})\/(\d{1,2})/);
+    if (slashMatch) {
+      const m = parseInt(slashMatch[1]);
+      const d = parseInt(slashMatch[2]);
+      const startDate = `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      return { startDate, endDate: startDate };
+    }
+    
+    // 格式2: "13日-14日" 或 "14日-15日" 或 "14日-16日" (日期范围)
+    const rangeMatch = cleanDateStr.match(/(\d{1,2})日?\s*[-~至]\s*(\d{1,2})日?/);
+    if (rangeMatch) {
+      const startDay = parseInt(rangeMatch[1]);
+      const endDay = parseInt(rangeMatch[2]);
+      return {
+        startDate: `${year}-${String(monthNum).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`,
+        endDate: `${year}-${String(monthNum).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`,
+      };
+    }
+    
+    // 格式3: "14日" 或 "15日" (单日)
+    const singleMatch = cleanDateStr.match(/(\d{1,2})日?$/);
+    if (singleMatch) {
+      const day = parseInt(singleMatch[1]);
+      const startDate = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return { startDate, endDate: startDate };
+    }
+    
   } catch (e) {
     console.log('Date parse error:', dateStr);
   }
-  return null;
+  return { startDate: null, endDate: null };
+}
+
+// 根据开始日期和天数计算结束日期
+function calculateEndDateByDays(startDate: string | null, days: number | null): string | null {
+  if (!startDate || !days || days <= 1) return startDate;
+  
+  try {
+    const date = new Date(startDate);
+    date.setDate(date.getDate() + days - 1);
+    return date.toISOString().split('T')[0];
+  } catch (e) {
+    return startDate;
+  }
 }
 
 // 解析价格
 function parsePrice(priceStr: string): number | null {
   if (!priceStr) return null;
+  // 匹配数字
   const match = priceStr.match(/(\d+)/);
   return match ? parseInt(match[1]) : null;
 }
@@ -44,6 +83,7 @@ function parsePrice(priceStr: string): number | null {
 // 解析天数
 function parseDays(daysStr: string): number | null {
   if (!daysStr) return null;
+  // 匹配数字
   const match = daysStr.match(/(\d+)/);
   return match ? parseInt(match[1]) : null;
 }
@@ -65,14 +105,29 @@ function parseCourseLine(line: string, month: string): any | null {
   const courseName = cleanCourseName(parts[0]);
   if (!courseName) return null;
   
+  const daysStr = parts[4]?.trim() || '';
+  const days = parseDays(daysStr);
+  
+  // 解析日期
+  const { startDate, endDate: parsedEndDate } = parseDate(parts[3]?.trim() || '', month);
+  
+  // 如果日期中没有结束日期，但有天数，则根据天数计算
+  let finalEndDate = parsedEndDate;
+  if (!finalEndDate && startDate && days && days > 1) {
+    finalEndDate = calculateEndDateByDays(startDate, days);
+  }
+  
   return {
     course_name: courseName,
     region: parts[1]?.trim() || '',
     date_str: parts[3]?.trim() || '',
-    days_str: parts[4]?.trim() || '',
+    days_str: daysStr,
+    days: days,
     price_str: parts[5]?.trim() || '',
     instructor: parts[6]?.trim() || '',
     month: month,
+    startDate: startDate,
+    endDate: finalEndDate,
   };
 }
 
@@ -90,6 +145,7 @@ export async function POST(request: NextRequest) {
     const lines = content.split('\n');
     let imported = 0;
     let skipped = 0;
+    let errors: string[] = [];
     let currentMonth = '';
 
     for (const line of lines) {
@@ -100,9 +156,9 @@ export async function POST(request: NextRequest) {
         continue;
       }
       
-      // 检查是否是月份标记，如 "5." 或 "11."
-      const monthMatch = trimmed.match(/^(\d+)\.$/);
-      if (monthMatch) {
+      // 检查月份标记（如 "5." 或 "5.,"）
+      const monthMatch = trimmed.match(/^(\d+)\.?,?\s*$/);
+      if (monthMatch && !trimmed.includes(',')) {
         currentMonth = monthMatch[1];
         continue;
       }
@@ -110,14 +166,18 @@ export async function POST(request: NextRequest) {
       const parsed = parseCourseLine(trimmed, currentMonth);
       if (!parsed) continue;
 
-      const startDate = parseDate(parsed.date_str, parsed.month);
+      // 如果解析失败，记录错误
+      if (!parsed.startDate) {
+        errors.push(`无法解析日期: ${parsed.course_name} (${parsed.date_str})`);
+        continue;
+      }
 
       // 检查是否已存在
       const { data: existing } = await supabase
         .from('courses')
         .select('id')
         .eq('course_name', parsed.course_name)
-        .eq('start_date', startDate)
+        .eq('start_date', parsed.startDate)
         .single();
 
       if (existing) {
@@ -131,9 +191,9 @@ export async function POST(request: NextRequest) {
         .insert({
           course_name: parsed.course_name,
           region: parsed.region,
-          start_date: startDate,
-          end_date: startDate,
-          days: parseDays(parsed.days_str),
+          start_date: parsed.startDate,
+          end_date: parsed.endDate,
+          days: parsed.days,
           price: parsePrice(parsed.price_str),
           price_unit: '元',
           instructor: parsed.instructor,
@@ -141,7 +201,7 @@ export async function POST(request: NextRequest) {
         });
 
       if (insertError) {
-        console.log('Insert error:', parsed.course_name, insertError.message);
+        errors.push(`导入失败: ${parsed.course_name}`);
       } else {
         imported++;
       }
@@ -152,6 +212,7 @@ export async function POST(request: NextRequest) {
       data: {
         imported,
         skipped,
+        errors: errors.length > 0 ? errors : undefined,
         message: `成功导入 ${imported} 条课程数据${skipped > 0 ? `，跳过 ${skipped} 条重复数据` : ''}`,
       },
     });
