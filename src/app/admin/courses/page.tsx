@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -40,6 +40,9 @@ import {
   Download,
   Upload,
   Loader2,
+  FileSpreadsheet,
+  AlertCircle,
+  CheckCircle,
   X,
   ExternalLink,
   ChevronLeft,
@@ -102,6 +105,13 @@ export default function CoursesAdminPage() {
   // 新增弹窗
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [newCourse, setNewCourse] = useState<Partial<Course>>({});
+
+  // 导入弹窗
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 获取课程列表
   const fetchCourses = async (resetPage = false) => {
@@ -248,6 +258,86 @@ export default function CoursesAdminPage() {
     URL.revokeObjectURL(url);
   };
 
+  // 处理文件选择
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const ext = file.name.split('.').pop()?.toLowerCase();
+      if (['xlsx', 'xls', 'csv'].includes(ext || '')) {
+        setImportFile(file);
+        setImportResult(null);
+      } else {
+        alert('请选择 Excel 文件 (.xlsx, .xls, .csv)');
+        e.target.value = '';
+      }
+    }
+  };
+
+  // 导入课程
+  const handleImport = async () => {
+    if (!importFile) {
+      alert('请选择要导入的文件');
+      return;
+    }
+
+    setImporting(true);
+    setImportResult(null);
+
+    try {
+      // 读取文件内容
+      const formData = new FormData();
+      formData.append('files', importFile);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      const result = await res.json();
+
+      if (result.success) {
+        // 提取导入的课程数量
+        let totalImported = 0;
+        for (const item of result.data || []) {
+          if (item.courses_imported) {
+            totalImported += item.courses_imported;
+          }
+        }
+        
+        setImportResult({
+          imported: totalImported,
+          skipped: 0,
+          errors: result.errors || [],
+        });
+        
+        // 刷新列表
+        fetchCourses(true);
+      } else {
+        setImportResult({
+          imported: 0,
+          skipped: 0,
+          errors: [result.error || '导入失败'],
+        });
+      }
+    } catch (error) {
+      setImportResult({
+        imported: 0,
+        skipped: 0,
+        errors: ['导入过程出错，请重试'],
+      });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  // 关闭导入弹窗并重置
+  const handleCloseImportDialog = () => {
+    setImportDialogOpen(false);
+    setImportFile(null);
+    setImportResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* 顶部导航 */}
@@ -311,6 +401,10 @@ export default function CoursesAdminPage() {
             <Button onClick={() => setAddDialogOpen(true)} className="bg-green-600 hover:bg-green-700">
               <Plus className="w-4 h-4 mr-1" />
               新增
+            </Button>
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="w-4 h-4 mr-1" />
+              导入
             </Button>
             <Button variant="outline" onClick={handleExport}>
               <Download className="w-4 h-4 mr-1" />
@@ -657,6 +751,111 @@ export default function CoursesAdminPage() {
               {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
               添加
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 导入弹窗 */}
+      <Dialog open={importDialogOpen} onOpenChange={handleCloseImportDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>导入课程</DialogTitle>
+            <DialogDescription>
+              请上传 Excel 文件（.xlsx, .xls, .csv），系统将自动解析并导入课程数据。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            {/* 文件选择 */}
+            <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-green-500 transition-colors">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={handleFileChange}
+                className="hidden"
+                id="import-file-input"
+              />
+              <label htmlFor="import-file-input" className="cursor-pointer">
+                <FileSpreadsheet className="w-12 h-12 mx-auto text-gray-400 mb-2" />
+                {importFile ? (
+                  <div className="text-green-600 font-medium">{importFile.name}</div>
+                ) : (
+                  <div className="text-gray-500">
+                    <span className="text-green-600 hover:underline">点击选择文件</span>
+                    <br />
+                    <span className="text-sm">或将文件拖拽到此处</span>
+                  </div>
+                )}
+              </label>
+            </div>
+
+            {/* 文件格式说明 */}
+            <div className="bg-gray-50 rounded-lg p-4 text-sm">
+              <div className="font-medium text-gray-700 mb-2">支持的文件格式：</div>
+              <ul className="text-gray-600 space-y-1">
+                <li>• Excel 文件 (.xlsx, .xls)</li>
+                <li>• CSV 文件 (.csv)</li>
+              </ul>
+              <div className="font-medium text-gray-700 mt-3 mb-2">Excel 文件应包含以下列：</div>
+              <ul className="text-gray-600 space-y-1">
+                <li>• 课程名称、地区、开课月份、开课日期、天数、价格、讲师</li>
+              </ul>
+            </div>
+
+            {/* 导入结果 */}
+            {importResult && (
+              <div className={`rounded-lg p-4 ${importResult.imported > 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                {importResult.imported > 0 ? (
+                  <div className="flex items-start gap-3">
+                    <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-medium text-green-800">
+                        成功导入 {importResult.imported} 条课程数据
+                      </div>
+                      {importResult.skipped > 0 && (
+                        <div className="text-sm text-green-700 mt-1">
+                          跳过 {importResult.skipped} 条重复数据
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-medium text-red-800">导入失败</div>
+                      <div className="text-sm text-red-700 mt-1">
+                        {importResult.errors[0] || '请检查文件格式是否正确'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={handleCloseImportDialog}>
+              {importResult && importResult.imported > 0 ? '完成' : '取消'}
+            </Button>
+            {(!importResult || importResult.imported === 0) && (
+              <Button
+                onClick={handleImport}
+                disabled={!importFile || importing}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                {importing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                    导入中...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4 mr-1" />
+                    开始导入
+                  </>
+                )}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
