@@ -42,7 +42,7 @@ interface Document {
   original_filename?: string;
   file_type?: string;
   created_at: string;
-  updated_at: string;
+  updated_at?: string | null;
 }
 
 export function KnowledgeBaseAdmin() {
