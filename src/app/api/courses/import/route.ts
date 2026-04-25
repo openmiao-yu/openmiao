@@ -25,13 +25,25 @@ function parseDate(dateStr: string, month?: string): { startDate: string | null;
     // 预处理：移除括号内容
     const cleanDateStr = dateStr.replace(/[（(][^）)]*[）)]/g, '').trim();
     
+    // 格式0: "05/16-06/18" 或 "05/16~06/18" (斜杠分隔的日期范围)
+    const fullRangeMatch = cleanDateStr.match(/(\d{1,2})\/(\d{1,2})\s*[-~至]\s*(\d{1,2})\/(\d{1,2})/);
+    if (fullRangeMatch) {
+      const startM = parseInt(fullRangeMatch[1]);
+      const startD = parseInt(fullRangeMatch[2]);
+      const endM = parseInt(fullRangeMatch[3]);
+      const endD = parseInt(fullRangeMatch[4]);
+      const startDate = `${year}-${String(startM).padStart(2, '0')}-${String(startD).padStart(2, '0')}`;
+      const endDate = `${year}-${String(endM).padStart(2, '0')}-${String(endD).padStart(2, '0')}`;
+      return { startDate, endDate };
+    }
+    
     // 格式1: "05/16" 或 "12/19" (斜杠分隔)
     const slashMatch = cleanDateStr.match(/(\d{1,2})\/(\d{1,2})/);
     if (slashMatch) {
       const m = parseInt(slashMatch[1]);
       const d = parseInt(slashMatch[2]);
       const startDate = `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      return { startDate, endDate: startDate };
+      return { startDate, endDate: startDate }; // 初始为同一天，后续根据天数调整
     }
     
     // 格式2: "13日-14日" 或 "14日-15日" 或 "14日-16日" (日期范围)
@@ -111,10 +123,18 @@ function parseCourseLine(line: string, month: string): any | null {
   // 解析日期
   const { startDate, endDate: parsedEndDate } = parseDate(parts[3]?.trim() || '', month);
   
-  // 如果日期中没有结束日期，但有天数，则根据天数计算
+  // 计算结束日期的逻辑：
+  // 1. 如果有明确的结束日期（parsedEndDate 不等于 startDate），使用它
+  // 2. 如果没有明确的结束日期，但有天数，则根据天数计算
   let finalEndDate = parsedEndDate;
-  if (!finalEndDate && startDate && days && days > 1) {
-    finalEndDate = calculateEndDateByDays(startDate, days);
+  if (days && days > 1) {
+    // 有天数信息，计算结束日期
+    if (startDate) {
+      const calculatedEndDate = calculateEndDateByDays(startDate, days);
+      if (calculatedEndDate) {
+        finalEndDate = calculatedEndDate;
+      }
+    }
   }
   
   return {
