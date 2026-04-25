@@ -1,13 +1,13 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ArrowLeft, Plus, Edit, Trash2, Eye, Loader2, Upload, Download, Search, FileText, X, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { ArrowLeft, Plus, Edit, Trash2, Eye, Loader2, Upload, Download, Search, FileText, X, Check, ChevronDown, ChevronUp, File, FileSpreadsheet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface Document {
@@ -16,6 +16,8 @@ interface Document {
   content: string;
   category: string;
   file_url?: string;
+  original_filename?: string;
+  file_type?: string;
   created_at: string;
   updated_at: string;
 }
@@ -26,13 +28,19 @@ export function KnowledgeBaseAdmin() {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState<Document | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [viewingDoc, setViewingDoc] = useState<Document | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [formData, setFormData] = useState({ title: '', content: '', category: '' });
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
   const [selectedDocs, setSelectedDocs] = useState<number[]>([]);
+  const [uploadFiles, setUploadFiles] = useState<FileList | null>(null);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadCategory, setUploadCategory] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadDocuments();
@@ -68,7 +76,7 @@ export function KnowledgeBaseAdmin() {
 
     try {
       setSubmitting(true);
-      const url = editingDoc ? '/api/documents' : '/api/documents';
+      const url = '/api/documents';
       const method = editingDoc ? 'PUT' : 'POST';
       const body = editingDoc 
         ? { id: editingDoc.id, ...formData }
@@ -113,6 +121,73 @@ export function KnowledgeBaseAdmin() {
     }
   };
 
+  // 上传文件
+  const handleUpload = async () => {
+    if (!uploadFiles || uploadFiles.length === 0) {
+      alert('请选择要上传的文件');
+      return;
+    }
+
+    try {
+      setUploading(true);
+      const formData = new FormData();
+      
+      for (let i = 0; i < uploadFiles.length; i++) {
+        formData.append('files', uploadFiles[i]);
+      }
+      if (uploadTitle) formData.append('title', uploadTitle);
+      if (uploadCategory) formData.append('category', uploadCategory);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData
+      });
+
+      const result = await res.json();
+
+      if (res.ok && result.success) {
+        alert(`成功上传 ${result.data?.length || 0} 个文件`);
+        await loadDocuments();
+        setIsUploadOpen(false);
+        setUploadFiles(null);
+        setUploadTitle('');
+        setUploadCategory('');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      } else {
+        alert(result.error || '上传失败');
+      }
+    } catch (error) {
+      console.error('Failed to upload:', error);
+      alert('上传失败');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // 下载文件
+  const handleDownload = async (doc: Document) => {
+    if (!doc.file_url) {
+      alert('该文档没有可下载的文件');
+      return;
+    }
+
+    try {
+      const res = await fetch(doc.file_url);
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = doc.original_filename || doc.title;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Failed to download:', error);
+      alert('下载失败');
+    }
+  };
+
   // 批量删除选中文档
   const handleBatchDelete = async () => {
     if (selectedDocs.length === 0) return;
@@ -140,7 +215,6 @@ export function KnowledgeBaseAdmin() {
       return;
     }
 
-    // 转换为CSV格式
     const headers = ['标题', '分类', '内容'];
     const rows = docsToExport.map(doc => [
       `"${doc.title.replace(/"/g, '""')}"`,
@@ -150,7 +224,6 @@ export function KnowledgeBaseAdmin() {
     
     const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     
-    // 下载文件
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -160,12 +233,26 @@ export function KnowledgeBaseAdmin() {
     URL.revokeObjectURL(url);
   };
 
-  // 切换分类展开/收起
+  // 导出Excel模板
+  const exportTemplate = () => {
+    const template = `课程名称,地区,开课月份,开课日期,天数,价格,讲师
+新员工入职培训,上海,3月,15日,3天,2999,张老师
+管理技能提升,北京,4月,20日,5天,5999,李老师
+销售技巧培训,广州,5月,10日,2天,1999,王老师`;
+    
+    const blob = new Blob(['\ufeff' + template], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '知识库导入模板.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const toggleCategory = (cat: string) => {
     setExpandedCategories(prev => ({ ...prev, [cat]: !prev[cat] }));
   };
 
-  // 按分类分组文档
   const groupedDocs = documents.reduce((acc, doc) => {
     const cat = doc.category || '未分类';
     if (!acc[cat]) acc[cat] = [];
@@ -173,7 +260,6 @@ export function KnowledgeBaseAdmin() {
     return acc;
   }, {} as Record<string, Document[]>);
 
-  // 过滤文档
   const filteredDocs = documents.filter(doc => {
     const matchSearch = !search || 
       doc.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -182,7 +268,6 @@ export function KnowledgeBaseAdmin() {
     return matchSearch && matchCategory;
   });
 
-  // 切换全选
   const toggleSelectAll = () => {
     if (selectedDocs.length === filteredDocs.length) {
       setSelectedDocs([]);
@@ -191,7 +276,6 @@ export function KnowledgeBaseAdmin() {
     }
   };
 
-  // 切换单个选中
   const toggleSelect = (id: number) => {
     setSelectedDocs(prev => 
       prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
@@ -199,6 +283,16 @@ export function KnowledgeBaseAdmin() {
   };
 
   const categories = [...new Set(documents.map(d => d.category).filter(Boolean))];
+
+  const getFileIcon = (fileType: string) => {
+    if (fileType?.includes('sheet') || fileType?.includes('excel') || fileType?.includes('csv')) {
+      return <FileSpreadsheet className="w-4 h-4 text-green-600" />;
+    }
+    if (fileType?.includes('pdf')) {
+      return <File className="w-4 h-4 text-red-600" />;
+    }
+    return <FileText className="w-4 h-4 text-blue-600" />;
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -217,6 +311,10 @@ export function KnowledgeBaseAdmin() {
               <Button variant="outline" size="sm" onClick={exportSelectedDocs}>
                 <Download className="w-4 h-4 mr-2" />
                 导出{selectedDocs.length > 0 ? `(${selectedDocs.length})` : ''}
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setIsUploadOpen(true)}>
+                <Upload className="w-4 h-4 mr-2" />
+                上传文件
               </Button>
               {selectedDocs.length > 0 && (
                 <Button variant="destructive" size="sm" onClick={handleBatchDelete}>
@@ -288,11 +386,10 @@ export function KnowledgeBaseAdmin() {
                     );
                     if (filteredInCategory.length === 0) return null;
                     
-                    const isExpanded = expandedCategories[cat] !== false; // 默认展开
+                    const isExpanded = expandedCategories[cat] !== false;
                     
                     return (
                       <div key={cat} className="border border-gray-200 rounded-lg">
-                        {/* 分类标题 */}
                         <div 
                           className="flex items-center justify-between p-3 bg-gray-50 cursor-pointer"
                           onClick={() => toggleCategory(cat)}
@@ -321,7 +418,6 @@ export function KnowledgeBaseAdmin() {
                           </Button>
                         </div>
                         
-                        {/* 文档列表 */}
                         {isExpanded && (
                           <Table>
                             <TableHeader>
@@ -341,10 +437,11 @@ export function KnowledgeBaseAdmin() {
                                     className="rounded"
                                   />
                                 </TableHead>
+                                <TableHead>文件</TableHead>
                                 <TableHead>标题</TableHead>
                                 <TableHead>内容预览</TableHead>
                                 <TableHead>更新时间</TableHead>
-                                <TableHead className="w-32">操作</TableHead>
+                                <TableHead className="w-40">操作</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -358,20 +455,37 @@ export function KnowledgeBaseAdmin() {
                                       className="rounded"
                                     />
                                   </TableCell>
+                                  <TableCell>
+                                    {doc.file_url ? (
+                                      <div className="flex items-center gap-1">
+                                        {getFileIcon(doc.file_type)}
+                                        <span className="text-xs text-gray-500 truncate max-w-[60px]">
+                                          {doc.original_filename?.slice(-10) || '文件'}
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-gray-400 text-xs">手动创建</span>
+                                    )}
+                                  </TableCell>
                                   <TableCell className="font-medium max-w-[200px]">
                                     <div className="truncate">{doc.title}</div>
                                   </TableCell>
-                                  <TableCell className="text-gray-500 max-w-[300px]">
-                                    <div className="truncate">{doc.content.slice(0, 100)}...</div>
+                                  <TableCell className="text-gray-500 max-w-[200px]">
+                                    <div className="truncate">{doc.content.slice(0, 50)}...</div>
                                   </TableCell>
                                   <TableCell className="text-gray-400 text-sm">
-                                    {new Date(doc.updated_at).toLocaleString('zh-CN')}
+                                    {new Date(doc.updated_at).toLocaleDateString('zh-CN')}
                                   </TableCell>
                                   <TableCell>
                                     <div className="flex items-center gap-1">
                                       <Button variant="ghost" size="icon" onClick={() => setViewingDoc(doc)}>
                                         <Eye className="w-4 h-4" />
                                       </Button>
+                                      {doc.file_url && (
+                                        <Button variant="ghost" size="icon" onClick={() => handleDownload(doc)}>
+                                          <Download className="w-4 h-4 text-green-600" />
+                                        </Button>
+                                      )}
                                       <Button variant="ghost" size="icon" onClick={() => openEditDialog(doc)}>
                                         <Edit className="w-4 h-4" />
                                       </Button>
@@ -393,6 +507,62 @@ export function KnowledgeBaseAdmin() {
           </CardContent>
         </Card>
       </main>
+
+      {/* 上传文件弹窗 */}
+      <Dialog open={isUploadOpen} onOpenChange={setIsUploadOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>上传文档</DialogTitle>
+            <DialogDescription>
+              支持 Word(.docx)、PDF(.pdf)、Excel(.xlsx/.csv) 格式
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium">选择文件（可多选）</label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept=".docx,.doc,.pdf,.xlsx,.xls,.csv"
+                onChange={(e) => setUploadFiles(e.target.files)}
+                className="mt-1 w-full p-3 border border-gray-200 rounded-md"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                支持 docx, pdf, xlsx, xls, csv 格式
+              </p>
+            </div>
+            <div>
+              <label className="text-sm font-medium">分类</label>
+              <Input
+                placeholder="输入或选择分类"
+                value={uploadCategory}
+                onChange={e => setUploadCategory(e.target.value)}
+                list="upload-categories"
+                className="mt-1"
+              />
+              <datalist id="upload-categories">
+                {categories.map(cat => (
+                  <option key={cat} value={cat} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <Button variant="outline" size="sm" onClick={exportTemplate}>
+                <Download className="w-4 h-4 mr-2" />
+                下载导入模板
+              </Button>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsUploadOpen(false)}>取消</Button>
+            <Button onClick={handleUpload} disabled={uploading || !uploadFiles}>
+              {uploading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              上传
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 新建/编辑文档弹窗 */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -416,10 +586,10 @@ export function KnowledgeBaseAdmin() {
                 placeholder="输入或选择分类"
                 value={formData.category}
                 onChange={e => setFormData({ ...formData, category: e.target.value })}
-                list="categories"
+                list="edit-categories"
                 className="mt-1"
               />
-              <datalist id="categories">
+              <datalist id="edit-categories">
                 {categories.map(cat => (
                   <option key={cat} value={cat} />
                 ))}
@@ -450,8 +620,14 @@ export function KnowledgeBaseAdmin() {
       <Dialog open={!!viewingDoc} onOpenChange={() => setViewingDoc(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{viewingDoc?.title}</DialogTitle>
-            <DialogDescription>{viewingDoc?.category}</DialogDescription>
+            <div className="flex items-center gap-2">
+              {viewingDoc?.file_url && getFileIcon(viewingDoc.file_type)}
+              <DialogTitle>{viewingDoc?.title}</DialogTitle>
+            </div>
+            <DialogDescription>
+              {viewingDoc?.category}
+              {viewingDoc?.original_filename && ` - ${viewingDoc.original_filename}`}
+            </DialogDescription>
           </DialogHeader>
           <div className="max-h-[400px] overflow-y-auto">
             <pre className="whitespace-pre-wrap text-sm text-gray-700 bg-gray-50 p-4 rounded-md">
@@ -459,6 +635,12 @@ export function KnowledgeBaseAdmin() {
             </pre>
           </div>
           <DialogFooter>
+            {viewingDoc?.file_url && (
+              <Button variant="outline" onClick={() => viewingDoc && handleDownload(viewingDoc)}>
+                <Download className="w-4 h-4 mr-2" />
+                下载原文件
+              </Button>
+            )}
             <Button variant="outline" onClick={() => setViewingDoc(null)}>关闭</Button>
             <Button onClick={() => {
               if (viewingDoc) {
