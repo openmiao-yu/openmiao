@@ -94,7 +94,13 @@ export default function CoursesAdminPage() {
   const [region, setRegion] = useState('');
   const [courseName, setCourseName] = useState('');
   const [instructor, setInstructor] = useState('');
+  const [startDateFrom, setStartDateFrom] = useState('');
+  const [startDateTo, setStartDateTo] = useState('');
   const [searching, setSearching] = useState(false);
+
+  // 导出
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<'selected' | 'all'>('all');
 
   // 编辑弹窗
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -192,6 +198,8 @@ export default function CoursesAdminPage() {
       if (region) params.append('region', region);
       if (courseName) params.append('courseName', courseName);
       if (instructor) params.append('instructor', instructor);
+      if (startDateFrom) params.append('startDateFrom', startDateFrom);
+      if (startDateTo) params.append('startDateTo', startDateTo);
 
       const res = await fetch(`/api/courses?${params}`);
       const data: CoursesResponse = await res.json();
@@ -223,6 +231,8 @@ export default function CoursesAdminPage() {
     setRegion('');
     setCourseName('');
     setInstructor('');
+    setStartDateFrom('');
+    setStartDateTo('');
     setSelectedIds(new Set());
     fetchCourses(true);
   };
@@ -305,9 +315,40 @@ export default function CoursesAdminPage() {
   };
 
   // 导出
-  const handleExport = () => {
+  const handleExport = async () => {
+    let exportCourses: Course[] = [];
+    
+    if (exportMode === 'selected') {
+      // 导出已选择的课程
+      exportCourses = courses.filter(c => selectedIds.has(c.id));
+    } else {
+      // 导出全部课程（需要获取所有数据）
+      try {
+        const params = new URLSearchParams({ pageSize: '10000' });
+        if (region) params.append('region', region);
+        if (courseName) params.append('courseName', courseName);
+        if (instructor) params.append('instructor', instructor);
+        if (startDateFrom) params.append('startDateFrom', startDateFrom);
+        if (startDateTo) params.append('startDateTo', startDateTo);
+        
+        const res = await fetch(`/api/courses?${params}`);
+        const data = await res.json();
+        if (data.success && data.data) {
+          exportCourses = data.data.courses;
+        }
+      } catch (error) {
+        alert('导出失败');
+        return;
+      }
+    }
+    
+    if (exportCourses.length === 0) {
+      alert('没有可导出的课程');
+      return;
+    }
+    
     const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '价格单位', '讲师', '课程链接'];
-    const rows = courses.map((c) => [
+    const rows = exportCourses.map((c) => [
       c.course_name,
       c.region || '',
       c.start_date || '',
@@ -326,6 +367,7 @@ export default function CoursesAdminPage() {
     a.download = `courses_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    setExportDialogOpen(false);
   };
 
   // 处理文件选择
@@ -462,6 +504,24 @@ export default function CoursesAdminPage() {
                 />
               </div>
               <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">开课时间:</label>
+                <Input
+                  type="date"
+                  value={startDateFrom}
+                  onChange={(e) => setStartDateFrom(e.target.value)}
+                  className="w-36"
+                  placeholder="开始日期"
+                />
+                <span className="text-gray-400">至</span>
+                <Input
+                  type="date"
+                  value={startDateTo}
+                  onChange={(e) => setStartDateTo(e.target.value)}
+                  className="w-36"
+                  placeholder="结束日期"
+                />
+              </div>
+              <div className="flex items-center gap-2">
                 <Button onClick={handleSearch} disabled={loading} className="bg-green-600 hover:bg-green-700">
                   <Search className="w-4 h-4 mr-1" />
                   查询
@@ -485,7 +545,7 @@ export default function CoursesAdminPage() {
               <Upload className="w-4 h-4 mr-1" />
               导入
             </Button>
-            <Button variant="outline" onClick={handleExport}>
+            <Button variant="outline" onClick={() => setExportDialogOpen(true)}>
               <Download className="w-4 h-4 mr-1" />
               导出
             </Button>
@@ -978,6 +1038,54 @@ export default function CoursesAdminPage() {
                 )}
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 导出选择对话框 */}
+      <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>导出课程</DialogTitle>
+            <DialogDescription>请选择导出方式</DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-3">
+            <label className="flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-50">
+              <input
+                type="radio"
+                name="exportMode"
+                checked={exportMode === 'all'}
+                onChange={() => setExportMode('all')}
+                className="w-4 h-4"
+              />
+              <div>
+                <div className="font-medium">导出全部课程</div>
+                <div className="text-sm text-gray-500">共 {total} 条课程数据</div>
+              </div>
+            </label>
+            <label className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-50 ${selectedIds.size === 0 ? 'opacity-50' : ''}`}>
+              <input
+                type="radio"
+                name="exportMode"
+                checked={exportMode === 'selected'}
+                onChange={() => setExportMode('selected')}
+                disabled={selectedIds.size === 0}
+                className="w-4 h-4"
+              />
+              <div>
+                <div className="font-medium">导出已选择课程</div>
+                <div className="text-sm text-gray-500">已选择 {selectedIds.size} 条课程数据</div>
+              </div>
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExportDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleExport} className="bg-green-600 hover:bg-green-700">
+              <Download className="w-4 h-4 mr-1" />
+              确认导出
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

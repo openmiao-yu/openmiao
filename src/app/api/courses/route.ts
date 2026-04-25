@@ -11,6 +11,8 @@ export async function GET(request: NextRequest) {
     const region = searchParams.get('region') || '';
     const courseName = searchParams.get('courseName') || '';
     const instructor = searchParams.get('instructor') || '';
+    const startDateFrom = searchParams.get('startDateFrom') || '';
+    const startDateTo = searchParams.get('startDateTo') || '';
     const sortBy = searchParams.get('sortBy') || 'start_date';
     const sortOrder = searchParams.get('sortOrder') || 'asc';
 
@@ -28,6 +30,13 @@ export async function GET(request: NextRequest) {
     }
     if (instructor) {
       query = query.ilike('instructor', `%${instructor}%`);
+    }
+    // 日期范围筛选
+    if (startDateFrom) {
+      query = query.gte('start_date', startDateFrom);
+    }
+    if (startDateTo) {
+      query = query.lte('start_date', startDateTo);
     }
 
     // 添加排序
