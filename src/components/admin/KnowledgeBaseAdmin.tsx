@@ -146,7 +146,21 @@ export function KnowledgeBaseAdmin() {
       const result = await res.json();
 
       if (res.ok && result.success) {
-        alert(`成功上传 ${result.data?.length || 0} 个文件`);
+        // 计算导入的课程总数
+        let totalCourses = 0;
+        if (result.data) {
+          for (const item of result.data) {
+            if (item.courses_imported) {
+              totalCourses += item.courses_imported;
+            }
+          }
+        }
+        
+        let successMsg = `成功上传 ${result.data?.length || 0} 个文件`;
+        if (totalCourses > 0) {
+          successMsg += `，自动导入 ${totalCourses} 条课程数据到课程管理`;
+        }
+        alert(successMsg);
         await loadDocuments();
         setIsUploadOpen(false);
         setUploadFiles(null);

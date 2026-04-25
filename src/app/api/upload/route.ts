@@ -175,6 +175,25 @@ async function processFile(file: File, defaultCategory: string) {
 
   if (error) throw new Error(`保存文档失败: ${error.message}`);
 
+  // 如果是 Excel/CSV 文件，自动导入课程数据
+  let coursesImported = 0;
+  if (['xlsx', 'xls', 'csv'].includes(fileInfo.parser)) {
+    try {
+      // 解析课程数据并导入
+      const importRes = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000'}/api/courses/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, filename: file.name }),
+      });
+      const importData = await importRes.json();
+      if (importData.success) {
+        coursesImported = importData.data.imported;
+      }
+    } catch (e) {
+      console.log('Auto import courses failed:', e);
+    }
+  }
+
   return {
     id: data.id,
     title: docTitle,
@@ -183,6 +202,7 @@ async function processFile(file: File, defaultCategory: string) {
     original_filename: file.name,
     file_type: fileInfo.parser,
     content_length: content.length,
+    courses_imported: coursesImported,
     created_at: data.created_at,
   };
 }
@@ -217,11 +237,26 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
+    let totalCourses = 0;
+    for (const result of results) {
+      if (result.courses_imported) {
+        totalCourses += result.courses_imported;
+      }
+    }
+
+    let message = `成功上传 ${results.length} 个文件`;
+    if (totalCourses > 0) {
+      message += `，自动导入 ${totalCourses} 条课程数据`;
+    }
+    if (errors.length > 0) {
+      message += `，${errors.length} 个失败`;
+    }
+
     return NextResponse.json({
       success: true,
       data: results,
       errors: errors.length > 0 ? errors : undefined,
-      message: `成功上传 ${results.length} 个文件${errors.length > 0 ? `，${errors.length} 个失败` : ''}`
+      message,
     });
 
   } catch (error) {
