@@ -1,6 +1,5 @@
 'use client';
 
-import { RichTextPreview } from './RichTextPreview';
 import dynamic from 'next/dynamic';
 
 // 富文本编辑器 Props
@@ -25,4 +24,4 @@ export const RichTextEditorComponent = dynamic<RichTextEditorProps>(
 );
 
 // 导出预览组件
-export { RichTextPreview };
+export { RichTextPreview } from './RichTextPreview';

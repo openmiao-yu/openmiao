@@ -8,29 +8,40 @@ interface RichTextPreviewProps {
   className?: string;
 }
 
+// 将 HTML 转换为纯文本
+function htmlToText(html: string): string {
+  if (!html) return '';
+  // 移除 HTML 标签
+  const text = html
+    .replace(/<h1[^>]*>/gi, '\n## ')
+    .replace(/<\/h1>/gi, '\n')
+    .replace(/<h2[^>]*>/gi, '\n### ')
+    .replace(/<\/h2>/gi, '\n')
+    .replace(/<h3[^>]*>/gi, '\n#### ')
+    .replace(/<\/h3>/gi, '\n')
+    .replace(/<p[^>]*>/gi, '')
+    .replace(/<\/p>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<\/li>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .trim();
+  return text;
+}
+
 export function RichTextPreview({ content, className = '' }: RichTextPreviewProps) {
+  const plainText = htmlToText(content);
+  
   return (
-    <div 
-      className={cn('rich-text-preview', className)}
-      style={{
-        fontSize: '0.875rem',
-        lineHeight: '1.5',
-        color: '#374151'
-      }}
-    >
-      <style jsx global>{`
-        .rich-text-preview h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 0.5rem; }
-        .rich-text-preview h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem; }
-        .rich-text-preview h3 { font-size: 1.125rem; font-weight: 600; margin-bottom: 0.5rem; }
-        .rich-text-preview p { margin-bottom: 0.5rem; }
-        .rich-text-preview ul, .rich-text-preview ol { margin-left: 1.5rem; margin-bottom: 0.5rem; }
-        .rich-text-preview li { margin-bottom: 0.25rem; }
-        .rich-text-preview strong { font-weight: 600; }
-        .rich-text-preview em { font-style: italic; }
-        .rich-text-preview u { text-decoration: underline; }
-        .rich-text-preview s { text-decoration: line-through; }
-      `}</style>
-      <div dangerouslySetInnerHTML={{ __html: content }} />
+    <div className={cn('rich-text-preview', className)}>
+      <pre className="whitespace-pre-wrap text-sm text-gray-700 font-mime">
+        {plainText || '请输入提示词内容...'}
+      </pre>
     </div>
   );
 }
