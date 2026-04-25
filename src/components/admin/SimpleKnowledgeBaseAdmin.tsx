@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,9 +47,18 @@ export function SimpleKnowledgeBaseAdmin() {
 
   // 上传相关状态
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCategory, setUploadCategory] = useState('general');
   const [uploading, setUploading] = useState(false);
+
+  // 打开上传弹窗时重置状态
+  const openUploadDialog = () => {
+    setSelectedFile(null);
+    setUploadTitle('');
+    setUploadCategory('general');
+    setUploadDialogOpen(true);
+  };
 
   // 编辑相关状态
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -64,8 +73,6 @@ export function SimpleKnowledgeBaseAdmin() {
   // 删除相关状态
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 加载文档列表
   async function loadDocuments() {
@@ -89,11 +96,7 @@ export function SimpleKnowledgeBaseAdmin() {
 
   // 上传文件
   const handleUpload = async () => {
-    // 从 ref 获取文件
-    const fileInput = fileInputRef.current;
-    const file = fileInput?.files?.[0];
-    
-    if (!file) {
+    if (!selectedFile) {
       alert('请选择要上传的文件');
       return;
     }
@@ -101,7 +104,7 @@ export function SimpleKnowledgeBaseAdmin() {
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append('file', file);
+      formData.append('file', selectedFile);
       if (uploadTitle) formData.append('title', uploadTitle);
       if (uploadCategory) formData.append('category', uploadCategory);
 
@@ -114,11 +117,10 @@ export function SimpleKnowledgeBaseAdmin() {
 
       if (result.success) {
         alert('文件上传成功！');
-        // 重置表单
+        setUploadDialogOpen(false);
+        setSelectedFile(null);
         setUploadTitle('');
         setUploadCategory('general');
-        setUploadDialogOpen(false);
-        if (fileInput) fileInput.value = '';
         await loadDocuments();
       } else {
         alert(result.error || '上传失败');
@@ -275,11 +277,7 @@ export function SimpleKnowledgeBaseAdmin() {
               <Button 
                 variant="outline" 
                 size="sm"
-                onClick={() => {
-                  setUploadTitle('');
-                  setUploadCategory('general');
-                  setUploadDialogOpen(true);
-                }}
+                onClick={openUploadDialog}
               >
                 📤 上传文件
               </Button>
@@ -428,20 +426,23 @@ export function SimpleKnowledgeBaseAdmin() {
                 选择文件 *
               </label>
               <input
-                ref={fileInputRef}
                 type="file"
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
                 onChange={(e) => {
-                  // 文件选择后直接使用
-                  if (e.target.files?.[0]) {
-                    // 自动填充标题为文件名
-                    if (!uploadTitle) {
-                      setUploadTitle(e.target.files[0].name.replace(/\.[^/.]+$/, ''));
-                    }
+                  const file = e.target.files?.[0] || null;
+                  setSelectedFile(file);
+                  // 自动填充标题为文件名
+                  if (file && !uploadTitle) {
+                    setUploadTitle(file.name.replace(/\.[^/.]+$/, ''));
                   }
                 }}
                 className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
               />
+              {selectedFile && (
+                <p className="mt-2 text-sm text-green-600">
+                  已选择: {selectedFile.name}
+                </p>
+              )}
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -468,7 +469,7 @@ export function SimpleKnowledgeBaseAdmin() {
             <Button variant="outline" onClick={() => setUploadDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleUpload} disabled={uploading}>
+            <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
               {uploading ? '上传中...' : '上传'}
             </Button>
           </DialogFooter>
