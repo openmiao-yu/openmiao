@@ -40,14 +40,28 @@ const DEFAULT_CATEGORIES = ['培训课程', '常见问题', '操作指南', '政
 
 // 支持的文件类型
 const ACCEPTED_TYPES = '.pdf,.doc,.docx,.xls,.xlsx,.txt';
-const ACCEPTED_MIME = [
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'text/plain'
-];
+
+// 扩展名到 MIME 的映射
+const EXT_TO_MIME: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.txt': 'text/plain',
+};
+
+// 从文件名获取扩展名
+function getFileExtension(filename: string): string {
+  const match = filename.match(/\.[^.]+$/);
+  return match ? match[0].toLowerCase() : '';
+}
+
+// 验证文件扩展名是否支持
+function isValidExtension(filename: string): boolean {
+  const ext = getFileExtension(filename);
+  return ACCEPTED_TYPES.includes(ext);
+}
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
@@ -173,8 +187,9 @@ export function KnowledgeBaseAdmin() {
   }, []);
 
   const validateFile = (file: File): string | null => {
-    if (!ACCEPTED_MIME.includes(file.type)) {
-      return `不支持的文件类型: ${file.type || '未知'}\n支持的格式：PDF、Word (.doc/.docx)、Excel (.xls/.xlsx)、文本文件 (.txt)`;
+    // 检查扩展名（主要方式）
+    if (!isValidExtension(file.name)) {
+      return `不支持的文件类型\n支持的格式：PDF、Word (.doc/.docx)、Excel (.xls/.xlsx)、文本文件 (.txt)`;
     }
     // 100MB 限制
     if (file.size > 100 * 1024 * 1024) {

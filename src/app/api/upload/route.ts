@@ -16,31 +16,41 @@ const storage = new S3Storage({
   region: "cn-beijing",
 });
 
-// 支持的文件类型
-const SUPPORTED_TYPES: Record<string, { mime: string; ext: string; parser: string }> = {
-  'application/pdf': { mime: 'application/pdf', ext: '.pdf', parser: 'pdf' },
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { 
-    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 
-    ext: '.docx', 
-    parser: 'docx' 
-  },
-  'application/msword': { 
-    mime: 'application/msword', 
-    ext: '.doc', 
-    parser: 'doc' 
-  },
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { 
-    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 
-    ext: '.xlsx', 
-    parser: 'xlsx' 
-  },
-  'application/vnd.ms-excel': { 
-    mime: 'application/vnd.ms-excel', 
-    ext: '.xls', 
-    parser: 'xls' 
-  },
-  'text/plain': { mime: 'text/plain', ext: '.txt', parser: 'txt' },
+// 扩展名到文件信息的映射
+const EXT_TO_INFO: Record<string, { mime: string; parser: string }> = {
+  '.pdf': { mime: 'application/pdf', parser: 'pdf' },
+  '.docx': { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', parser: 'docx' },
+  '.doc': { mime: 'application/msword', parser: 'doc' },
+  '.xlsx': { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', parser: 'xlsx' },
+  '.xls': { mime: 'application/vnd.ms-excel', parser: 'xls' },
+  '.txt': { mime: 'text/plain', parser: 'txt' },
 };
+
+// 从文件名获取扩展名
+function getFileExtension(filename: string): string {
+  const match = filename.match(/\.[^.]+$/);
+  return match ? match[0].toLowerCase() : '';
+}
+
+// 获取文件信息
+function getFileInfo(filename: string, mimeType: string): { mime: string; ext: string; parser: string } | null {
+  // 优先使用扩展名
+  const ext = getFileExtension(filename);
+  const extInfo = EXT_TO_INFO[ext];
+  if (extInfo) {
+    return { ...extInfo, ext };
+  }
+  
+  // 后备 MIME 检测
+  const mime = mimeType || '';
+  for (const [e, info] of Object.entries(EXT_TO_INFO)) {
+    if (info.mime === mime) {
+      return { ...info, ext: e };
+    }
+  }
+  
+  return null;
+}
 
 // 解析 PDF 内容
 async function parsePdf(buffer: Buffer): Promise<string> {
@@ -104,12 +114,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: '请选择要上传的文件' }, { status: 400 });
     }
 
-    // 检查文件类型
-    const fileInfo = SUPPORTED_TYPES[file.type];
+    // 检查文件类型（优先使用扩展名）
+    const fileInfo = getFileInfo(file.name, file.type);
     if (!fileInfo) {
-      const supportedTypes = Object.keys(SUPPORTED_TYPES).join(', ');
       return NextResponse.json({ 
-        error: `不支持的文件类型。请上传以下格式：${supportedTypes}` 
+        error: '不支持的文件类型。支持的格式：PDF、Word (.doc/.docx)、Excel (.xls/.xlsx)、文本文件 (.txt)' 
       }, { status: 400 });
     }
 
@@ -152,7 +161,7 @@ export async function POST(request: NextRequest) {
     const fileKey = await storage.uploadFile({
       fileContent: buffer,
       fileName: `documents/${Date.now()}_${file.name}`,
-      contentType: file.type,
+      contentType: fileInfo.mime,
     });
 
     // 生成签名 URL（有效期 7 天）
