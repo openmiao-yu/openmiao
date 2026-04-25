@@ -8,7 +8,8 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare, Settings, Copy, Check, Settings2 } from 'lucide-react';
+import { Plus, Trash2, Send, Bot, User, Loader2, MessageSquare, Settings, Copy, Check, Settings2, Home } from 'lucide-react';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
 interface Message {
@@ -255,13 +256,23 @@ export function ChatInterface() {
           >
             <MessageSquare className="w-5 h-5" />
           </Button>
+          {/* Logo */}
+          <Link href="/" className="flex items-center gap-2">
+            <img src="/miaologo.png" alt="喵仟仟" className="h-8 w-8 object-contain" />
+            <span className="font-semibold text-lg hidden sm:inline">喵仟仟</span>
+          </Link>
           <div className="flex-1">
-            <h1 className="font-semibold text-lg">喵仟仟-专业培训助手</h1>
+            <h1 className="font-medium text-gray-600 hidden md:block">专业培训助手</h1>
           </div>
           <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
             <Bot className="w-3 h-3 mr-1" />
             AI 助手
           </Badge>
+          <Button variant="ghost" size="icon" asChild>
+            <Link href="/">
+              <Home className="w-4 h-4" />
+            </Link>
+          </Button>
           <Button variant="outline" size="sm" onClick={() => window.location.href = '/admin'}>
             <Settings className="w-4 h-4 mr-2" />
             管理后台

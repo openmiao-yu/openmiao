@@ -143,8 +143,9 @@ ${context}`;
               controller.enqueue(encoder.encode(`data: ${JSON.stringify({ content: text })}\n\n`));
             }
             // 记录 Token 使用（如果有）
-            if (chunk.usage) {
-              const usage = chunk.usage as { input_tokens?: number; output_tokens?: number };
+            const chunkAny = chunk as unknown as Record<string, unknown>;
+            if (chunkAny.usage) {
+              const usage = chunkAny.usage as { input_tokens?: number; output_tokens?: number };
               // 异步记录，不阻塞响应
               fetch(`${process.env.COZE_PROJECT_DOMAIN_DEFAULT || 'http://localhost:5000'}/api/stats/usage`, {
                 method: 'POST',
