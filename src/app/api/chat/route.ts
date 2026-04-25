@@ -6,35 +6,64 @@ import { randomUUID } from 'crypto';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-// 提取关键词（简单分词）
+// 提取关键词（改进版，支持中文词语提取）
 function extractKeywords(text: string): string[] {
-  // 移除标点符号，分割成词语
-  const words = text
-    .replace(/[，。！？、：；""''【】《》（）]/g, ' ')
-    .split(/\s+/)
-    .filter(w => w.length > 1); // 过滤单字
+  // 移除标点符号
+  let cleanText = text.replace(/[，。！？、：；""''【】《》（）?!.,:;"']/g, ' ');
   
   // 常见的停用词
-  const stopWords = ['这个', '那个', '什么', '怎么', '如何', '请问', '能不能', '可以', '有没有', '是不是', '为什么', '哪里', '哪些', '一个', '一下', '一些'];
+  const stopWords = ['这个', '那个', '什么', '怎么', '如何', '请问', '能不能', '可以', '有没有', '是不是', '为什么', '哪里', '哪些', '一个', '一下', '一些', '我想', '我想参加', '参加', '一个', '培训', '课程', '学习', '帮忙', '推荐', '介绍', '告诉', '需要', '要求', '帮忙'];
   
-  return words.filter(w => !stopWords.includes(w)).slice(0, 10); // 最多取10个关键词
+  // 中文分词（简单版，按2-4字词提取）
+  const results: string[] = [];
+  
+  // 提取2-4字的中文词语
+  for (let i = 0; i < cleanText.length; i++) {
+    for (let len = 2; len <= 4 && i + len <= cleanText.length; len++) {
+      const word = cleanText.slice(i, i + len);
+      // 跳过包含空格的词
+      if (!word.includes(' ') && !stopWords.includes(word)) {
+        results.push(word);
+      }
+    }
+  }
+  
+  // 按长度降序排序（优先匹配长词）
+  results.sort((a, b) => b.length - a.length);
+  
+  // 去重并限制数量
+  const unique: string[] = [];
+  for (const word of results) {
+    if (!unique.includes(word) && word.length >= 2) {
+      unique.push(word);
+      if (unique.length >= 15) break;
+    }
+  }
+  
+  return unique;
 }
 
-// 计算相关性分数（简单的关键词匹配）
+// 计算相关性分数（改进版，支持中文匹配）
 function calculateRelevance(doc: { title: string; content: string }, keywords: string[]): number {
   let score = 0;
-  const text = (doc.title + ' ' + doc.content).toLowerCase();
+  const titleLower = doc.title.toLowerCase();
+  const contentLower = doc.content.toLowerCase();
+  const fullText = titleLower + ' ' + contentLower;
   
   for (const keyword of keywords) {
     const lowerKeyword = keyword.toLowerCase();
-    if (doc.title.toLowerCase().includes(lowerKeyword)) {
-      score += 3; // 标题中匹配权重更高
+    // 标题中匹配权重更高
+    if (titleLower.includes(lowerKeyword)) {
+      score += 10;
     }
-    // 统计在内容中出现的次数
-    const regex = new RegExp(lowerKeyword, 'gi');
-    const matches = text.match(regex);
-    if (matches) {
-      score += matches.length;
+    // 内容中匹配
+    if (contentLower.includes(lowerKeyword)) {
+      // 统计在内容中出现的次数
+      const regex = new RegExp(lowerKeyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      const matches = fullText.match(regex);
+      if (matches) {
+        score += matches.length * 2;
+      }
     }
   }
   
@@ -127,10 +156,19 @@ export async function POST(request: NextRequest) {
         relevance: calculateRelevance(doc, keywords)
       }));
       
-      // 降低阈值，确保能匹配到更多文档
-      const minRelevanceThreshold = 0.5;
+      // 按相关性排序
       scoredDocs.sort((a, b) => b.relevance - a.relevance);
-      relevantDocs = scoredDocs.filter(d => d.relevance >= minRelevanceThreshold);
+      
+      // 如果有高相关性文档，取前3个
+      const minRelevanceThreshold = 1;
+      const highRelevanceDocs = scoredDocs.filter(d => d.relevance >= minRelevanceThreshold);
+      
+      if (highRelevanceDocs.length > 0) {
+        relevantDocs = highRelevanceDocs.slice(0, 3);
+      } else {
+        // 如果没有高相关性文档，返回相关性最高的文档（即使分数较低）
+        relevantDocs = scoredDocs.slice(0, 2);
+      }
       
       console.log('[Chat] 检索到的相关文档:', relevantDocs.length);
       relevantDocs.forEach((doc, i) => {
@@ -138,7 +176,7 @@ export async function POST(request: NextRequest) {
       });
     } else if (relevantDocs.length > 0) {
       // 如果没有关键词匹配，仍然返回最近的文档作为参考
-      relevantDocs = relevantDocs.slice(0, 3);
+      relevantDocs = relevantDocs.slice(0, 2);
       console.log('[Chat] 无关键词匹配，返回最近文档:', relevantDocs.length);
     }
 
