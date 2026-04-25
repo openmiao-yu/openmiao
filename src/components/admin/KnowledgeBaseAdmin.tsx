@@ -74,7 +74,8 @@ export function KnowledgeBaseAdmin() {
       setLoading(true);
       const res = await fetch('/api/documents');
       const data = await res.json();
-      setDocuments(data.data || []);
+      // API 返回的是数组格式
+      setDocuments(Array.isArray(data) ? data : (data.data || []));
     } catch (error) {
       console.error('Failed to load documents:', error);
     } finally {
