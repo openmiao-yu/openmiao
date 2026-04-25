@@ -90,6 +90,7 @@ export default function CoursesAdminPage() {
   // 搜索筛选
   const [region, setRegion] = useState('');
   const [courseName, setCourseName] = useState('');
+  const [instructor, setInstructor] = useState('');
   const [searching, setSearching] = useState(false);
 
   // 编辑弹窗
@@ -124,6 +125,7 @@ export default function CoursesAdminPage() {
       });
       if (region) params.append('region', region);
       if (courseName) params.append('courseName', courseName);
+      if (instructor) params.append('instructor', instructor);
 
       const res = await fetch(`/api/courses?${params}`);
       const data: CoursesResponse = await res.json();
@@ -154,6 +156,7 @@ export default function CoursesAdminPage() {
   const handleReset = () => {
     setRegion('');
     setCourseName('');
+    setInstructor('');
     fetchCourses(true);
   };
 
@@ -380,6 +383,15 @@ export default function CoursesAdminPage() {
                   value={courseName}
                   onChange={(e) => setCourseName(e.target.value)}
                   className="w-48"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">讲师:</label>
+                <Input
+                  placeholder="请输入讲师名称"
+                  value={instructor}
+                  onChange={(e) => setInstructor(e.target.value)}
+                  className="w-40"
                 />
               </div>
               <div className="flex items-center gap-2">
