@@ -128,6 +128,10 @@ export default function CoursesAdminPage() {
   const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
 
+  // 全部删除
+  const [deleteAllDialogOpen, setDeleteAllDialogOpen] = useState(false);
+  const [deleteAllLoading, setDeleteAllLoading] = useState(false);
+
   // 下载模板
   const downloadTemplate = () => {
     const headers = ['课程名称', '地区', '开课月份', '开课日期', '天数', '价格', '讲师', '课程链接'];
@@ -183,6 +187,31 @@ export default function CoursesAdminPage() {
       alert('批量删除失败');
     } finally {
       setBatchDeleting(false);
+    }
+  };
+
+  // 全部删除
+  const handleDeleteAll = async () => {
+    setDeleteAllLoading(true);
+    try {
+      // 获取所有课程并删除
+      const res = await fetch('/api/courses?page=1&pageSize=10000');
+      const data = await res.json();
+      
+      if (data.success && data.data && data.data.courses.length > 0) {
+        const deletePromises = data.data.courses.map((course: Course) =>
+          fetch(`/api/courses?id=${course.id}`, { method: 'DELETE' })
+        );
+        await Promise.all(deletePromises);
+      }
+      
+      setDeleteAllDialogOpen(false);
+      setSelectedIds(new Set());
+      fetchCourses(true);
+    } catch (error) {
+      alert('全部删除失败');
+    } finally {
+      setDeleteAllLoading(false);
     }
   };
 
@@ -553,6 +582,15 @@ export default function CoursesAdminPage() {
               <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
               刷新
             </Button>
+            {total > 0 && (
+              <Button 
+                variant="destructive" 
+                onClick={() => setDeleteAllDialogOpen(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                删除全部 ({total})
+              </Button>
+            )}
           </div>
           {selectedIds.size > 0 && (
             <div className="flex items-center gap-2">
@@ -1133,6 +1171,38 @@ export default function CoursesAdminPage() {
             </Button>
             <Button variant="destructive" onClick={handleDelete}>
               删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 全部删除确认 */}
+      <Dialog open={deleteAllDialogOpen} onOpenChange={setDeleteAllDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-red-600">确认全部删除</DialogTitle>
+            <DialogDescription>
+              确定要删除全部 <span className="font-medium text-red-600">{total}</span> 门课程吗？
+              <br />
+              <span className="text-orange-500">此操作无法撤销，请谨慎操作！</span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteAllDialogOpen(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteAll} disabled={deleteAllLoading}>
+              {deleteAllLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  删除中...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  确认全部删除
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
