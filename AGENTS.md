@@ -86,6 +86,26 @@ Request: { "message": "问题内容", "session_id": "可选" }
 Response: SSE 流式输出
 ```
 
+### POST /api/upload
+上传文档并自动提取内容
+```json
+Request: multipart/form-data
+- file: 文件 (PDF/Word/Excel/TXT)
+- title: 标题 (可选)
+- category: 分类 (可选)
+
+Response: {
+  "success": true,
+  "data": {
+    "id": 1,
+    "title": "文档标题",
+    "category": "分类",
+    "file_url": "https://...",
+    "content_length": 1234
+  }
+}
+```
+
 ### GET /api/documents
 获取知识库列表
 
