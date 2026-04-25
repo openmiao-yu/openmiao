@@ -6,6 +6,41 @@ import { randomUUID } from 'crypto';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
+// 提取关键词（简单分词）
+function extractKeywords(text: string): string[] {
+  // 移除标点符号，分割成词语
+  const words = text
+    .replace(/[，。！？、：；""''【】《》（）]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 1); // 过滤单字
+  
+  // 常见的停用词
+  const stopWords = ['这个', '那个', '什么', '怎么', '如何', '请问', '能不能', '可以', '有没有', '是不是', '为什么', '哪里', '哪些', '一个', '一下', '一些'];
+  
+  return words.filter(w => !stopWords.includes(w)).slice(0, 10); // 最多取10个关键词
+}
+
+// 计算相关性分数（简单的关键词匹配）
+function calculateRelevance(doc: { title: string; content: string }, keywords: string[]): number {
+  let score = 0;
+  const text = (doc.title + ' ' + doc.content).toLowerCase();
+  
+  for (const keyword of keywords) {
+    const lowerKeyword = keyword.toLowerCase();
+    if (doc.title.toLowerCase().includes(lowerKeyword)) {
+      score += 3; // 标题中匹配权重更高
+    }
+    // 统计在内容中出现的次数
+    const regex = new RegExp(lowerKeyword, 'gi');
+    const matches = text.match(regex);
+    if (matches) {
+      score += matches.length;
+    }
+  }
+  
+  return score;
+}
+
 export async function POST(request: NextRequest) {
   try {
     const { message, session_id } = await request.json();
@@ -70,14 +105,42 @@ export async function POST(request: NextRequest) {
 
     if (historyErr) throw new Error(`获取对话历史失败: ${historyErr.message}`);
 
-    // 获取知识库内容
-    const { data: docsData, error: docsErr } = await supabase
+    // ========== 改进的 RAG 检索 ==========
+    // 1. 提取用户问题的关键词
+    const keywords = extractKeywords(message);
+    
+    // 2. 获取所有知识库文档
+    const { data: allDocs, error: docsErr } = await supabase
       .from('documents')
-      .select('title, content')
-      .order('created_at', { ascending: false })
-      .limit(5);
+      .select('id, title, content, category')
+      .order('created_at', { ascending: false });
 
     if (docsErr) throw new Error(`获取知识库失败: ${docsErr.message}`);
+
+    // 3. 基于关键词计算相关性并排序
+    let relevantDocs = allDocs || [];
+    if (keywords.length > 0 && relevantDocs.length > 0) {
+      const scoredDocs = relevantDocs.map(doc => ({
+        ...doc,
+        relevance: calculateRelevance(doc, keywords)
+      }));
+      
+      // 过滤掉相关性为0的文档，保留相关性 > 0 的
+      const minRelevanceThreshold = 1;
+      scoredDocs.sort((a, b) => b.relevance - a.relevance);
+      relevantDocs = scoredDocs.filter(d => d.relevance >= minRelevanceThreshold);
+    }
+
+    // 4. 限制上下文中的文档数量（最多5篇，避免超出token限制）
+    const topDocs = relevantDocs.slice(0, 5);
+    
+    // 构建上下文
+    let context = '';
+    if (topDocs.length > 0) {
+      context = topDocs.map((doc: { id: number; title: string; content: string; category: string }) => 
+        `[${doc.category || '通用'}] ${doc.title}\n${doc.content}`
+      ).join('\n\n---\n\n');
+    }
 
     // 获取激活的提示词模板
     const { data: promptData } = await supabase
@@ -88,27 +151,35 @@ export async function POST(request: NextRequest) {
       .limit(1)
       .maybeSingle();
 
-    // 构建上下文
-    let context = '';
-    if (docsData && docsData.length > 0) {
-      context = `\n\n以下是相关的培训行业知识库内容：\n${docsData.map((doc: { title: string; content: string }) => `[${doc.title}]\n${doc.content}`).join('\n\n')}`;
-    }
-
-    // 构建系统提示（优先使用数据库中的模板）
+    // 构建系统提示（强化约束）
     let systemPrompt = '';
+    const knowledgeContext = context || '（当前知识库中暂无相关内容）';
+    
     if (promptData?.content) {
       // 替换提示词中的变量
-      systemPrompt = promptData.content.replace(/\{\{knowledge\}\}/g, context || '（暂无相关知识库内容）');
+      systemPrompt = promptData.content
+        .replace(/\{\{knowledge\}\}/g, knowledgeContext)
+        .replace(/\{\{question\}\}/g, message);
     } else {
-      // 使用默认提示词
-      systemPrompt = `你是一个专业的培训行业客服助手。请根据提供的知识库内容，准确、专业地回答用户的问题。
-    
-回答要求：
-1. 如果知识库中有相关信息，请基于知识库内容回答
-2. 如果知识库中没有相关信息，请诚实告知用户，并建议他们咨询相关专业人士
-3. 回答要专业、友好、有耐心
-4. 如果需要更多细节，可以请用户补充说明
-${context}`;
+      // 使用强化版默认提示词
+      systemPrompt = `【重要角色设定】
+你是一个专业的培训行业智能助手，名叫"喵仟仟"。你的职责是基于给定的知识库内容，准确、专业地回答用户关于培训课程的问题。
+
+【核心规则 - 必须遵守】
+1. 🔴 回答必须严格基于以下"知识库内容"中的信息
+2. 🔴 如果知识库中有相关信息，必须引用并总结对应内容回答
+3. 🔴 如果知识库中没有相关内容，必须明确告知用户："抱歉，根据当前知识库，我没有找到相关信息，建议您咨询培训顾问或客服获取帮助。"
+4. 🔴 严禁编造、臆测知识库中不存在的信息
+5. 🔴 回答要专业、友好、有耐心
+
+【知识库内容】
+${knowledgeContext}
+
+【回答格式建议】
+- 先确认是否理解用户问题
+- 如有相关知识，给出具体答案
+- 如无相关知识，明确说明并提供替代建议
+- 可以适当追问以获取更精准的回答`;
     }
 
     // 构建消息列表
@@ -133,7 +204,7 @@ ${context}`;
 
           const llmStream = client.stream(messages, {
             model: 'doubao-seed-1-6-251015',
-            temperature: 0.7,
+            temperature: 0.3, // 降低温度，使回答更确定性
           });
 
           for await (const chunk of llmStream) {
@@ -165,10 +236,12 @@ ${context}`;
               .insert({ conversation_id: conversationId, role: 'assistant', content: fullResponse });
           }
 
-          controller.enqueue(encoder.encode(`data: [DONE]\n\n`));
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
           controller.close();
         } catch (error) {
-          controller.error(error);
+          console.error('Stream error:', error);
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ error: '生成回答时出错' })}\n\n`));
+          controller.close();
         }
       }
     });
@@ -184,7 +257,7 @@ ${context}`;
   } catch (error) {
     console.error('Chat error:', error);
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : '服务器内部错误' },
+      { error: error instanceof Error ? error.message : '服务器错误' },
       { status: 500 }
     );
   }
