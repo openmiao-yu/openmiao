@@ -506,15 +506,7 @@ export default function CoursesAdminPage() {
         <Card className="mb-4">
           <CardContent className="p-4">
             <div className="flex flex-wrap items-end gap-4">
-              <div className="flex items-center gap-2">
-                <label className="text-sm font-medium whitespace-nowrap">地区:</label>
-                <Input
-                  placeholder="请输入地区"
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                  className="w-40"
-                />
-              </div>
+              {/* 课程名称 - 第一位 */}
               <div className="flex items-center gap-2">
                 <label className="text-sm font-medium whitespace-nowrap">课程名称:</label>
                 <Input
@@ -524,6 +516,17 @@ export default function CoursesAdminPage() {
                   className="w-48"
                 />
               </div>
+              {/* 地区 - 第二位 */}
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">地区:</label>
+                <Input
+                  placeholder="请输入地区"
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  className="w-40"
+                />
+              </div>
+              {/* 讲师 - 第三位 */}
               <div className="flex items-center gap-2">
                 <label className="text-sm font-medium whitespace-nowrap">讲师:</label>
                 <Input
@@ -565,8 +568,24 @@ export default function CoursesAdminPage() {
         </Card>
 
         {/* 操作按钮区 */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
+          {/* 左侧：每页数量 + 新增、导入、导出、刷新、删除 */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* 每页数量选择 */}
+            <div className="flex items-center gap-2 mr-4">
+              <span className="text-sm text-gray-600">每页:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setPage(1);
+                }}
+                className="border rounded px-2 py-1 text-sm"
+              >
+                <option value={10}>10条/页</option>
+                <option value={50}>50条/页</option>
+              </select>
+            </div>
             <Button onClick={() => setAddDialogOpen(true)} className="bg-green-600 hover:bg-green-700">
               <Plus className="w-4 h-4 mr-1" />
               新增
