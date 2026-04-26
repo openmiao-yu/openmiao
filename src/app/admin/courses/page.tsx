@@ -34,7 +34,6 @@ import {
   Settings2,
   Plus,
   Search,
-  RefreshCw,
   Edit,
   Trash2,
   Download,
@@ -597,10 +596,6 @@ export default function CoursesAdminPage() {
             <Button variant="outline" onClick={() => setExportDialogOpen(true)}>
               <Download className="w-4 h-4 mr-1" />
               导出
-            </Button>
-            <Button variant="outline" onClick={() => fetchCourses()}>
-              <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
-              刷新
             </Button>
             {total > 0 && (
               <Button 
