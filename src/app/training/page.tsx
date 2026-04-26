@@ -64,8 +64,11 @@ export default function TrainingCoursesPage() {
       const data = await res.json();
       
       if (data.success) {
-        setCourses(data.data || []);
-        setTotal(data.pagination?.total || 0);
+        // 兼容新旧 API 格式
+        const coursesList = data.data?.courses ?? data.data ?? [];
+        const totalCount = data.data?.total ?? data.pagination?.total ?? 0;
+        setCourses(coursesList);
+        setTotal(totalCount);
       }
     } catch (err) {
       console.error('Failed to load courses:', err);
