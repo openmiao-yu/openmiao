@@ -280,13 +280,22 @@ export default function ProfilePage() {
               <CardDescription>您的管理后台访问权限</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center gap-3 p-4 bg-purple-50 rounded-lg">
-                <span className={`px-3 py-1 rounded-full text-sm font-medium ${roleBadge.color}`}>
-                  {roleBadge.text}
-                </span>
-                <span className="text-purple-700 text-sm">
-                  您可以访问管理后台
-                </span>
+              <div className="flex items-center justify-between p-4 bg-purple-50 rounded-lg">
+                <div className="flex items-center gap-3">
+                  <span className={`px-3 py-1 rounded-full text-sm font-medium ${roleBadge.color}`}>
+                    {roleBadge.text}
+                  </span>
+                  <span className="text-purple-700 text-sm">
+                    您可以访问管理后台
+                  </span>
+                </div>
+                <Button 
+                  variant="default"
+                  className="bg-purple-600 hover:bg-purple-700"
+                  onClick={() => window.location.href = '/admin'}
+                >
+                  进入管理后台
+                </Button>
               </div>
             </CardContent>
           </Card>
