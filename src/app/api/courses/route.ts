@@ -8,18 +8,27 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1');
     const pageSize = parseInt(searchParams.get('pageSize') || '20');
+    
+    // 原有参数
     const category = searchParams.get('category') || '';
     const city = searchParams.get('city') || '';
     const keyword = searchParams.get('keyword') || '';
     const featured = searchParams.get('featured');
     const published = searchParams.get('published');
+    
+    // 用户端搜索参数
+    const region = searchParams.get('region') || '';
+    const courseName = searchParams.get('courseName') || '';
+    const instructor = searchParams.get('instructor') || '';
+    const startDateFrom = searchParams.get('startDateFrom') || '';
+    const startDateTo = searchParams.get('startDateTo') || '';
 
     // 构建查询
     let query = supabase
       .from('courses')
       .select('*', { count: 'exact' });
 
-    // 搜索条件
+    // 搜索条件 - 原有
     if (keyword) {
       query = query.or(`course_name.ilike.%${keyword}%,course_code.ilike.%${keyword}%,category.ilike.%${keyword}%`);
     }
@@ -35,9 +44,26 @@ export async function GET(request: NextRequest) {
     if (published === 'true') {
       query = query.eq('is_published', true);
     }
+    
+    // 搜索条件 - 用户端新增
+    if (region) {
+      query = query.ilike('region', `%${region}%`);
+    }
+    if (courseName) {
+      query = query.ilike('course_name', `%${courseName}%`);
+    }
+    if (instructor) {
+      query = query.ilike('instructor', `%${instructor}%`);
+    }
+    if (startDateFrom) {
+      query = query.gte('start_date', startDateFrom);
+    }
+    if (startDateTo) {
+      query = query.lte('start_date', startDateTo);
+    }
 
     // 添加排序
-    query = query.order('created_at', { ascending: false });
+    query = query.order('start_date', { ascending: true });
 
     // 添加分页
     const from = (page - 1) * pageSize;
