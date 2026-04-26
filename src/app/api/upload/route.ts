@@ -126,7 +126,53 @@ async function parseExcel(buffer: Buffer): Promise<string> {
 
       return sheets.join('\n\n');
     } else {
-      // 可能是 CSV 格式的文件，直接按文本处理
+      // 可能是 CSV 格式的文件，使用 XLSX 库解析
+      try {
+        // 使用 XLSX 库正确解析 CSV
+        const workbook = XLSX.read(buffer, { 
+          type: 'buffer',
+          codepage: 65001, // UTF-8
+        });
+        
+        const sheets: string[] = [];
+        for (const sheetName of workbook.SheetNames) {
+          const sheet = workbook.Sheets[sheetName];
+          const data = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
+          
+          if (data && data.length > 0) {
+            // 转换为文本格式
+            const textData = data.map((row) => 
+              row.map((cell: any) => {
+                if (cell === null || cell === undefined) return '';
+                return String(cell);
+              }).filter(cell => cell !== '').join(' | ')
+            ).filter(row => row !== '').join('\n');
+            
+            sheets.push(textData);
+          }
+        }
+        
+        const result = sheets.join('\n\n');
+        if (result.trim()) {
+          return result;
+        }
+      } catch (csvError) {
+        console.log('[Upload] XLSX CSV parse failed, trying raw text:', csvError);
+      }
+      
+      // 后备：尝试不同的编码方式读取
+      // 尝试 GBK 编码（中文 Windows 常用）
+      try {
+        const iconv = require('iconv-lite');
+        const text = iconv.decode(buffer, 'gbk');
+        if (text.trim()) {
+          return text;
+        }
+      } catch (e) {
+        // 忽略
+      }
+      
+      // 最后尝试 UTF-8
       return buffer.toString('utf-8');
     }
   } catch (error) {
