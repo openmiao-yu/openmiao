@@ -19,7 +19,18 @@ import {
 export default function BackupPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const [backupData, setBackupData] = useState<any>(null);
+  const [backupData, setBackupData] = useState<{
+    tables: {
+      users: unknown[];
+      documents: unknown[];
+      conversations: unknown[];
+      messages: unknown[];
+      prompt_templates: unknown[];
+      prompt_versions: unknown[];
+      courses: unknown[];
+    };
+    created_at: string;
+  } | null>(null);
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const [restoreOptions, setRestoreOptions] = useState({ merge: true });
 

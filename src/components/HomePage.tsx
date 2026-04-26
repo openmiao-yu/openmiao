@@ -38,11 +38,6 @@ export function HomePage() {
   const [userName] = useState('游客用户');
   const [isLoggedIn] = useState(false);
 
-  // 加载会话列表
-  useEffect(() => {
-    loadConversations();
-  }, []);
-
   const loadConversations = async () => {
     try {
       const res = await fetch('/api/conversations', { method: 'POST' });
@@ -54,6 +49,12 @@ export function HomePage() {
       console.error('Failed to load conversations:', error);
     }
   };
+
+  // 加载会话列表
+  useEffect(() => {
+    loadConversations();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadMessages = async (sessionId: string) => {
     setCurrentSession(sessionId);

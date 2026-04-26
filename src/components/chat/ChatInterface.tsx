@@ -34,8 +34,14 @@ export function ChatInterface() {
   const [isLoading, setIsLoading] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [user, setUser] = useState<any>(null);
+  const [mounted, setMounted] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // 确保客户端渲染后才显示动态内容
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // 获取用户信息
   useEffect(() => {
@@ -262,25 +268,41 @@ export function ChatInterface() {
           </div>
         </ScrollArea>
 
-        {/* 侧边栏底部 - 用户信息 */}
+        {/* 侧边栏底部 - 用户信息 (hydration 后显示) */}
         <div className="border-t border-gray-200 p-3">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-teal-500 flex items-center justify-center text-white font-bold text-sm">
-              {user?.nickname?.charAt(0) || user?.email?.charAt(0) || 'N'}
+          {!mounted ? (
+            /* Hydration 前显示占位，避免闪烁 */
+            <div className="animate-pulse">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 rounded-full bg-gray-200" />
+                <div className="flex-1">
+                  <div className="h-4 bg-gray-200 rounded w-20 mb-1" />
+                  <div className="h-3 bg-gray-200 rounded w-12" />
+                </div>
+              </div>
+              <div className="h-8 bg-gray-200 rounded" />
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-700 truncate">
-                {user?.nickname || user?.email || '用户'}
-              </p>
-              <p className="text-xs text-gray-500">
-                {user?.member_type === 'vip' ? 'VIP会员' : user?.member_type === 'basic' ? '基础会员' : '免费用户'}
-              </p>
-            </div>
-          </div>
-          <Button variant="outline" size="sm" className="w-full" onClick={() => window.location.href = '/profile'}>
-            <User className="w-4 h-4 mr-2" />
-            用户会员管理
-          </Button>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-teal-500 flex items-center justify-center text-white font-bold text-sm">
+                  {user?.nickname?.charAt(0) || user?.email?.charAt(0) || 'N'}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-700 truncate">
+                    {user?.nickname || user?.email || '用户'}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {user?.member_type === 'vip' ? 'VIP会员' : user?.member_type === 'basic' ? '基础会员' : '免费用户'}
+                  </p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" className="w-full" onClick={() => window.location.href = '/profile'}>
+                <User className="w-4 h-4 mr-2" />
+                用户会员管理
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
