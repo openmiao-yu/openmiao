@@ -103,7 +103,7 @@ function parseDays(daysStr: string): number | null {
   return match ? parseInt(match[1]) : null;
 }
 
-// 解析单行课程数据
+// 解析单行课程数据 - 支持新格式（开始日期、结束日期）和旧格式（开课月份、开课日期）
 function parseCourseLine(line: string, month: string): any | null {
   if (!line || line.trim() === '') return null;
   
@@ -114,35 +114,68 @@ function parseCourseLine(line: string, month: string): any | null {
   
   // 使用逗号分割
   const parts = line.split(',');
-  console.log('[parseCourseLine] parts count:', parts.length, 'parts:', parts);
   
   if (parts.length < 5) return null;
   
   const courseName = cleanCourseName(parts[0]);
-  console.log('[parseCourseLine] courseName:', courseName);
   if (!courseName) return null;
   
   const daysStr = parts[4]?.trim() || '';
   const days = parseDays(daysStr);
   
-  // 解析日期
-  const dateStr = parts[3]?.trim() || '';
-  console.log('[parseCourseLine] dateStr:', dateStr, 'month:', month);
-  const { startDate, endDate: parsedEndDate } = parseDate(dateStr, month);
-  console.log('[parseCourseLine] parsed dates:', startDate, parsedEndDate);
+  // 检测日期格式
+  let startDate: string | null = null;
+  let endDate: string | null = null;
   
-  // 计算结束日期的逻辑：
-  // 1. 如果有明确的结束日期（parsedEndDate 不等于 startDate），使用它
-  // 2. 如果没有明确的结束日期，但有天数，则根据天数计算
-  let finalEndDate = parsedEndDate;
-  if (days && days > 1) {
-    // 有天数信息，计算结束日期
-    if (startDate) {
-      const calculatedEndDate = calculateEndDateByDays(startDate, days);
-      if (calculatedEndDate) {
-        finalEndDate = calculatedEndDate;
-      }
-    }
+  // 新格式：课程名称,地区,开始日期,结束日期,...
+  const startDateCol = parts[2]?.trim() || '';
+  const endDateCol = parts[3]?.trim() || '';
+  const dateCol = parts[3]?.trim() || ''; // 兼容旧格式
+  
+  // 格式1: 明确的 YYYY-MM-DD 日期格式（新模板）
+  const startDateMatch = startDateCol.match(/(\d{4}-\d{2}-\d{2})/);
+  if (startDateMatch) {
+    startDate = startDateMatch[1];
+  }
+  
+  const endDateMatch = endDateCol.match(/(\d{4}-\d{2}-\d{2})/);
+  if (endDateMatch) {
+    endDate = endDateMatch[1];
+  }
+  
+  // 格式2: 日期范围格式（如 "11日-12日" 或 "03日-04日"），需要结合月份（旧模板）
+  const rangeMatch = dateCol.match(/(\d{1,2})日?\s*[-–—]\s*(\d{1,2})日?/);
+  if (rangeMatch && !startDate) {
+    const year = 2026;
+    let monthNum = month ? parseInt(month) : 6;
+    
+    // 解析开始日期
+    const startDay = parseInt(rangeMatch[1]);
+    startDate = `${year}-${String(monthNum).padStart(2, '0')}-${String(startDay).padStart(2, '0')}`;
+    
+    // 解析结束日期
+    const endDay = parseInt(rangeMatch[2]);
+    endDate = `${year}-${String(monthNum).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`;
+  }
+  
+  // 格式3: 单日格式（如 "05日"）
+  const singleDayMatch = dateCol.match(/^(\d{1,2})日?$/);
+  if (singleDayMatch && !startDate) {
+    const year = 2026;
+    let monthNum = month ? parseInt(month) : 6;
+    const day = parseInt(singleDayMatch[1]);
+    startDate = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    endDate = startDate; // 单日课程，开始和结束日期相同
+  }
+  
+  // 如果没有结束日期但有天数，根据天数计算（仅旧格式需要）
+  if (!endDate && days && days > 1 && startDate) {
+    endDate = calculateEndDateByDays(startDate, days);
+  }
+  
+  // 如果仍未获取到结束日期，使用开始日期
+  if (!endDate && startDate) {
+    endDate = startDate;
   }
   
   return {
@@ -155,7 +188,7 @@ function parseCourseLine(line: string, month: string): any | null {
     instructor: parts[6]?.trim() || '',
     month: month,
     startDate: startDate,
-    endDate: finalEndDate,
+    endDate: endDate,
   };
 }
 

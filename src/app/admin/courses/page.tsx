@@ -133,11 +133,11 @@ export default function CoursesAdminPage() {
 
   // 下载模板
   const downloadTemplate = () => {
-    const headers = ['课程名称', '地区', '开课月份', '开课日期', '天数', '价格', '讲师', '课程链接'];
+    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '讲师', '课程链接'];
     const exampleRows = [
-      ['非人力资源经理的人力资源管理', '南京', '4', '23日', '2', '3800', '王可新', ''],
-      ['AI数字化转型实战训练营', '上海', '5', '15日-16日', '2', '4800', '讲师团', 'https://example.com/course1'],
-      ['MTP管理才能发展训练', '北京', '6', '10日-12日', '3', '5800', '钱庆涛', ''],
+      ['非人力资源经理的人力资源管理', '南京', '2026-04-23', '2026-04-24', '2', '3800', '王可新', ''],
+      ['AI数字化转型实战训练营', '上海', '2026-05-15', '2026-05-16', '2', '4800', '讲师团', 'https://example.com/course1'],
+      ['MTP管理才能发展训练', '北京', '2026-06-10', '2026-06-12', '3', '5800', '钱庆涛', ''],
     ];
     const csv = [headers, ...exampleRows].map((r) => r.join(',')).join('\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
@@ -1053,7 +1053,9 @@ export default function CoursesAdminPage() {
               </ul>
               <div className="font-medium text-gray-700 mt-3 mb-2">Excel 文件应包含以下列：</div>
               <ul className="text-gray-600 space-y-1">
-                <li>• 课程名称、地区、开课月份、开课日期、天数、价格、讲师</li>
+                <li>• 课程名称、地区、开始日期、结束日期、天数、价格、讲师、课程链接</li>
+                <li>• <span className="text-orange-600">推荐使用下载的模板文件</span></li>
+                <li>• 日期格式：YYYY-MM-DD，如 2026-06-11</li>
               </ul>
               <div className="font-medium text-gray-700 mt-3 mb-2">Word/PDF 文件应包含：</div>
               <ul className="text-gray-600 space-y-1">
