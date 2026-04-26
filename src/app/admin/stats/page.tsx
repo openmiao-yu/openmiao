@@ -36,8 +36,10 @@ export default function StatsPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedDays, setSelectedDays] = useState(7);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    setMounted(true);
     loadStats();
   }, [selectedDays]);
 
@@ -172,7 +174,7 @@ export default function StatsPage() {
                   {stats?.daily.slice().reverse().map((day, index) => {
                     const maxTokens = Math.max(...(stats?.daily.map(d => d.total_tokens) || [1]));
                     const height = maxTokens > 0 ? (day.total_tokens / maxTokens) * 100 : 0;
-                    const isToday = day.date === new Date().toISOString().split('T')[0];
+                    const isToday = mounted && day.date === new Date().toISOString().split('T')[0];
                     
                     return (
                       <div key={day.date} className="flex-1 flex flex-col items-center gap-2">
@@ -237,7 +239,7 @@ export default function StatsPage() {
                         <div className="flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-gray-400" />
                           {day.date}
-                          {day.date === new Date().toISOString().split('T')[0] && (
+                          {mounted && day.date === new Date().toISOString().split('T')[0] && (
                             <span className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded">今日</span>
                           )}
                         </div>
