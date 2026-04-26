@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
     const token = cookieStore.get('auth_token')?.value;
 
     if (!token) {
-      return NextResponse.json({ data: null });
+      return NextResponse.json({ success: false, error: '未登录', user: null });
     }
 
     // 解析 token 获取用户 ID
@@ -17,13 +17,13 @@ export async function GET(request: NextRequest) {
     const userId = parseInt(decoded.split(':')[0], 10);
 
     if (!userId) {
-      return NextResponse.json({ data: null });
+      return NextResponse.json({ success: false, error: '无效token', user: null });
     }
 
     const supabase = getSupabaseClient();
     const { data: user, error } = await supabase
       .from('users')
-      .select('id, email, phone, nickname, avatar_url, member_type, member_expire_at, is_verified, is_active, last_login_at, login_count, created_at')
+      .select('id, email, phone, nickname, avatar_url, member_type, member_expire_at, is_verified, is_active, last_login_at, login_count, created_at, role')
       .eq('id', userId)
       .eq('is_active', true)
       .maybeSingle();
@@ -31,11 +31,12 @@ export async function GET(request: NextRequest) {
     if (error) throw new Error(`查询用户失败: ${error.message}`);
 
     if (!user) {
-      return NextResponse.json({ data: null });
+      return NextResponse.json({ success: false, error: '用户不存在', user: null });
     }
 
     return NextResponse.json({
-      data: {
+      success: true,
+      user: {
         id: user.id,
         email: user.email,
         phone: user.phone,
@@ -48,6 +49,7 @@ export async function GET(request: NextRequest) {
         last_login_at: user.last_login_at,
         login_count: user.login_count,
         created_at: user.created_at,
+        role: user.role,
       }
     });
 

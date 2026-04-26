@@ -44,18 +44,22 @@ export default function ProfilePage() {
     try {
       setLoading(true);
       const res = await fetch('/api/auth/user');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user) {
-          setUser(data.user);
-          setEditForm({
-            nickname: data.user.nickname || '',
-            phone: data.user.phone || '',
-          });
-        }
+      const data = await res.json();
+      
+      // 未登录，跳转到登录页
+      if (!data.success || !data.user) {
+        window.location.href = '/auth';
+        return;
       }
+      
+      setUser(data.user);
+      setEditForm({
+        nickname: data.user.nickname || '',
+        phone: data.user.phone || '',
+      });
     } catch (error) {
       console.error('Load profile error:', error);
+      window.location.href = '/auth';
     } finally {
       setLoading(false);
     }
