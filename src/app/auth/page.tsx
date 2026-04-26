@@ -54,11 +54,12 @@ export default function AuthPage() {
     try {
       const res = await fetch('/api/auth/user');
       const data = await res.json();
-      if (data.data) {
+      // 检查 success 和 user 字段
+      if (data.success && data.user) {
         router.push('/');
       }
     } catch (e) {
-      // 未登录
+      // 未登录，静默处理
     }
   };
 
