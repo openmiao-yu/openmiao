@@ -65,12 +65,26 @@ async function parsePdf(buffer: Buffer): Promise<string> {
 // 解析 Word 文档
 async function parseDocx(buffer: Buffer): Promise<string> {
   try {
+    // mammoth 需要 ArrayBuffer 格式
+    const arrayBuffer = new Uint8Array(buffer).buffer as ArrayBuffer;
+    
     // 同时提取纯文本和 HTML（保留格式）
-    const result = await mammoth.extractRawText({ buffer });
-    const htmlResult = await mammoth.convertToHtml({ buffer });
+    const result = await mammoth.extractRawText({ arrayBuffer });
     
     // 返回纯文本用于知识库搜索
-    return result.value;
+    if (result.value && result.value.trim()) {
+      return result.value;
+    }
+    
+    // 如果纯文本为空，尝试 HTML 转换
+    const htmlResult = await mammoth.convertToHtml({ arrayBuffer });
+    // 从 HTML 中提取纯文本
+    const textFromHtml = htmlResult.value
+      .replace(/<[^>]+>/g, ' ')  // 移除 HTML 标签
+      .replace(/\s+/g, ' ')        // 合并多个空格
+      .trim();
+    
+    return textFromHtml || result.value;
   } catch (error) {
     console.error('DOCX parse error:', error);
     throw new Error('Word 文档解析失败');
@@ -80,7 +94,8 @@ async function parseDocx(buffer: Buffer): Promise<string> {
 // 转换 Word 为 HTML（保留格式）
 async function convertDocxToHtml(buffer: Buffer): Promise<string> {
   try {
-    const result = await mammoth.convertToHtml({ buffer });
+    const arrayBuffer = new Uint8Array(buffer).buffer as ArrayBuffer;
+    const result = await mammoth.convertToHtml({ arrayBuffer });
     return result.value;
   } catch (error) {
     console.error('DOCX to HTML error:', error);
