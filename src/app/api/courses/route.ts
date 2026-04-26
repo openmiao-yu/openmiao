@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
     const instructor = searchParams.get('instructor') || '';
     const startDateFrom = searchParams.get('startDateFrom') || '';
     const startDateTo = searchParams.get('startDateTo') || '';
+    const excludePast = searchParams.get('excludePast') === 'true';
 
     // 构建查询
     let query = supabase
@@ -61,8 +62,14 @@ export async function GET(request: NextRequest) {
     if (startDateTo) {
       query = query.lte('start_date', startDateTo);
     }
+    
+    // 过滤已过期的课程（开课日期 > 今天）
+    if (excludePast) {
+      const today = new Date().toISOString().split('T')[0];
+      query = query.gt('start_date', today);
+    }
 
-    // 添加排序
+    // 添加排序 - 按开课日期升序
     query = query.order('start_date', { ascending: true });
 
     // 添加分页
