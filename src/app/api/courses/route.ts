@@ -87,7 +87,11 @@ export async function GET(request: NextRequest) {
     // 兼容旧格式
     return NextResponse.json({
       success: true,
-      data: data || [],
+      data: {
+        courses: data || [],
+        total: count || 0,
+        totalPages: Math.ceil((count || 0) / pageSize),
+      },
       pagination: {
         page,
         pageSize,
