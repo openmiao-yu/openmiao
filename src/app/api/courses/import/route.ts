@@ -13,7 +13,7 @@ function parseDate(dateStr: string, month?: string): { startDate: string | null;
   
   try {
     const year = 2026;
-    let monthNum = new Date().getMonth() + 1;
+    let monthNum = new Date().getMonth() + 1; // 默认当前月份
     
     if (month) {
       const monthMatch = month.match(/(\d+)/);
@@ -22,8 +22,11 @@ function parseDate(dateStr: string, month?: string): { startDate: string | null;
       }
     }
     
-    // 预处理：移除括号内容
-    const cleanDateStr = dateStr.replace(/[（(][^）)]*[）)]/g, '').trim();
+    // 预处理：移除括号内容，统一破折号（处理 En Dash, Em Dash 等）
+    const cleanDateStr = dateStr
+      .replace(/[（(][^）)]*[）)]/g, '')
+      .replace(/[–—―]/g, '-')  // 统一破折号为 ASCII "-"
+      .trim();
     
     // 格式0: "05/16-06/18" 或 "05/16~06/18" (斜杠分隔的日期范围)
     const fullRangeMatch = cleanDateStr.match(/(\d{1,2})\/(\d{1,2})\s*[-~至]\s*(\d{1,2})\/(\d{1,2})/);
