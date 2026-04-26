@@ -151,10 +151,11 @@ export default function CoursesAdminPage() {
 
   // 全选/取消全选
   const toggleSelectAll = () => {
-    if (selectedIds.size === courses.length) {
+    const courseList = courses || [];
+    if (selectedIds.size === courseList.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(courses.map((c) => c.id)));
+      setSelectedIds(new Set(courseList.map((c) => c.id)));
     }
   };
 
@@ -637,7 +638,7 @@ export default function CoursesAdminPage() {
                     <TableHead className="w-12 text-center">
                       <input
                         type="checkbox"
-                        checked={selectedIds.size === courses.length && courses.length > 0}
+                        checked={(selectedIds.size === (courses?.length || 0)) && (courses?.length || 0) > 0}
                         onChange={toggleSelectAll}
                         className="w-4 h-4 cursor-pointer"
                       />
@@ -661,7 +662,7 @@ export default function CoursesAdminPage() {
                         <Loader2 className="w-6 h-6 animate-spin mx-auto" />
                       </TableCell>
                     </TableRow>
-                  ) : courses.length === 0 ? (
+                  ) : (courses?.length || 0) === 0 ? (
                     <TableRow>
                       <TableCell colSpan={11} className="text-center py-8 text-gray-500">
                         暂无课程数据
