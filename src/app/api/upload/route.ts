@@ -217,7 +217,7 @@ async function parseTxt(buffer: Buffer): Promise<string> {
 }
 
 // 处理单个文件
-async function processFile(file: File, defaultCategory: string) {
+async function processFile(file: File, defaultCategory: string, uploadType?: string) {
   // 检查文件类型
   const fileInfo = getFileInfo(file.name, file.type);
   if (!fileInfo) {
@@ -281,6 +281,25 @@ async function processFile(file: File, defaultCategory: string) {
   const { getSupabaseClient } = await import('@/storage/database/supabase-client');
   const supabase = getSupabaseClient();
 
+  // 判断是否为课程导入
+  const isCourseImport = uploadType === 'course' || ['pdf', 'docx', 'doc'].includes(fileInfo.parser);
+  
+  // 如果是课程导入类型，解析并返回课程数据
+  if (isCourseImport && ['pdf', 'docx', 'doc'].includes(fileInfo.parser)) {
+    const courseData = parseCourseFromContent(content, docTitle);
+    return {
+      id: null,
+      title: docTitle,
+      category: defaultCategory || '课程导入',
+      file_url: fileUrl,
+      original_filename: file.name,
+      file_type: fileInfo.parser,
+      content_length: content.length,
+      course: courseData,
+      is_course_import: true,
+    };
+  }
+
   // 构建插入数据
   const insertData: any = {
     title: docTitle,
@@ -336,12 +355,223 @@ async function processFile(file: File, defaultCategory: string) {
   };
 }
 
+// 从文档内容中解析课程信息
+function parseCourseFromContent(content: string, filename: string) {
+  const lines = content.split('\n').map(l => l.trim()).filter(l => l);
+  
+  // 默认课程名使用文件名
+  let courseName = filename;
+  let courseCode = `MKT${Date.now().toString().slice(-6)}`;
+  let category = '';
+  let city = '';
+  let price = 0;
+  let priceUnit = '元/人';
+  let benefits = '';
+  let targetAudience = '';
+  let outline = '';
+  let instructor = '';
+  let instructorTitle = '';
+  let instructorIntro = '';
+  let keywords = '';
+  let scheduleInfo = '';
+  
+  // 提取课程名称（通常在第一行或包含"课程名称"的行）
+  for (const line of lines) {
+    // 匹配课程名称格式：## 课程名称 或 【课程名称】
+    const nameMatch = line.match(/课程名称[：:]\s*(.+)/);
+    if (nameMatch) {
+      courseName = nameMatch[1].trim();
+      continue;
+    }
+    
+    // 匹配课程编号
+    const codeMatch = line.match(/课程编号[：:]\s*(MKT\d+|[A-Z]+\d+)/i);
+    if (codeMatch) {
+      courseCode = codeMatch[1].toUpperCase();
+      continue;
+    }
+    
+    // 匹配所属类别
+    const catMatch = line.match(/所属类别[：:]\s*(.+)/);
+    if (catMatch) {
+      category = catMatch[1].trim();
+      continue;
+    }
+    
+    // 匹配授课城市
+    const cityMatch = line.match(/授课城市[：:]\s*(.+)/);
+    if (cityMatch) {
+      city = cityMatch[1].trim();
+      continue;
+    }
+    
+    // 匹配时间安排
+    const scheduleMatch = line.match(/时间安排[：:]\s*(.+)/);
+    if (scheduleMatch) {
+      scheduleInfo = scheduleMatch[1].trim();
+      // 尝试提取价格
+      const priceMatch = scheduleInfo.match(/(\d+)元/);
+      if (priceMatch) {
+        price = parseInt(priceMatch[1]);
+      }
+      // 尝试提取日期范围
+      const dateMatch = scheduleInfo.match(/(\d{4}年\d{1,2}月\d{1,2}日)/g);
+      continue;
+    }
+    
+    // 匹配培训收益
+    if (line.includes('培训收益') || line.includes('课程收益')) {
+      benefits = extractSection(lines, lines.indexOf(line));
+      continue;
+    }
+    
+    // 匹配培训对象
+    if (line.includes('培训对象') || line.includes('适用对象')) {
+      targetAudience = extractSection(lines, lines.indexOf(line));
+      continue;
+    }
+    
+    // 匹配课程大纲
+    if (line.includes('课程大纲') || line.includes('课程内容')) {
+      outline = extractOutline(lines, lines.indexOf(line));
+      continue;
+    }
+    
+    // 匹配讲师介绍
+    if (line.includes('讲师') && line.length < 50) {
+      const idx = lines.indexOf(line);
+      instructor = line.replace(/[#*【】]/g, '').trim();
+      // 尝试获取讲师详情
+      if (lines[idx + 1] && !lines[idx + 1].includes('模块') && !lines[idx + 1].includes('收益')) {
+        instructorTitle = lines[idx + 1];
+      }
+      if (lines[idx + 2]) {
+        instructorIntro = [lines[idx + 2], lines[idx + 3], lines[idx + 4]].filter(Boolean).join('\n');
+      }
+      continue;
+    }
+    
+    // 匹配关键字
+    const kwMatch = line.match(/课程关键字[：:]\s*(.+)/);
+    if (kwMatch) {
+      keywords = kwMatch[1].trim();
+      continue;
+    }
+  }
+  
+  // 如果没有提取到课程名，使用第一行
+  if (courseName === filename && lines.length > 0) {
+    courseName = lines[0].replace(/^#+\s*/, '').replace(/【|】/g, '').trim();
+  }
+  
+  // 生成 slug
+  const slug = courseName.toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g, '-').replace(/^-|-$/g, '');
+  
+  return {
+    course_name: courseName,
+    course_code: courseCode,
+    course_intro: '',
+    category,
+    city,
+    schedule_info: scheduleInfo,
+    price,
+    price_unit: priceUnit,
+    target_audience: targetAudience,
+    benefits,
+    outline,
+    instructor,
+    instructor_title: instructorTitle,
+    instructor_intro: instructorIntro,
+    keywords,
+    thumbnail_url: '',
+    contact_phone: '400-8228-121',
+    contact_email: 'Service@mingketang.com',
+    slug,
+    is_published: false,
+    is_featured: false,
+  };
+}
+
+// 提取段落内容
+function extractSection(lines: string[], startIdx: number): string {
+  const sections: string[] = [];
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const line = lines[i];
+    // 遇到新模块或空行太多则停止
+    if (line.match(/^模块[一二三四五六七八九十\d]+/) || 
+        line.match(/^第[一二三四五六七八九十\d]+/) ||
+        line.match(/^【.+】/) ||
+        (line.length < 10 && sections.length > 0)) {
+      break;
+    }
+    // 跳过标题行
+    if (line.match(/^.+[：:]$/)) {
+      continue;
+    }
+    sections.push(line);
+  }
+  return sections.join('\n').trim();
+}
+
+// 提取课程大纲
+function extractOutline(lines: string[], startIdx: number): string {
+  const sections: string[] = [];
+  let inModule = false;
+  let currentModule = '';
+  
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    
+    // 遇到新的大标题（如讲师介绍、联系方式等）则停止
+    if ((line.includes('讲师介绍') || line.includes('讲师简介') || 
+         line.includes('联系方式') || line.includes('我要报名') ||
+         line.includes('培训收益')) && sections.length > 5) {
+      if (!line.includes('课程大纲')) break;
+    }
+    
+    // 匹配模块标题
+    const moduleMatch = line.match(/^(模块[一二三四五六七八九十\d]+)[：:.]?\s*(.*)/);
+    if (moduleMatch) {
+      inModule = true;
+      currentModule = moduleMatch[1];
+      const moduleContent = moduleMatch[2];
+      if (moduleContent) {
+        sections.push(`${currentModule}：${moduleContent}`);
+      } else {
+        sections.push(currentModule);
+      }
+      continue;
+    }
+    
+    // 匹配子标题（如 1. xxx, a) xxx）
+    const subMatch = line.match(/^(\d+[.、]|[a-z][\)\.、])\s*(.+)/);
+    if (subMatch && inModule) {
+      sections.push(`  ${subMatch[1]} ${subMatch[2]}`);
+      continue;
+    }
+    
+    // 普通内容行
+    if (line && !line.match(/^[【】\[\]【】]+$/) && line.length > 2) {
+      if (inModule) {
+        // 在模块中的普通内容
+        sections.push(`  ${line}`);
+      } else {
+        sections.push(line);
+        inModule = true;
+      }
+    }
+  }
+  
+  return sections.join('\n').trim();
+}
+
 // 主上传处理 - 支持多文件
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
     const files = formData.getAll('files') as File[];
     const category = formData.get('category') as string;
+    const type = formData.get('type') as string; // 可选：course 表示课程导入
 
     if (files.length === 0) {
       return NextResponse.json({ error: '请选择要上传的文件' }, { status: 400 });
@@ -352,11 +582,24 @@ export async function POST(request: NextRequest) {
 
     for (const file of files) {
       try {
-        const result = await processFile(file, category);
+        const result = await processFile(file, category, type);
         results.push(result);
       } catch (err) {
         errors.push(`${file.name}: ${err instanceof Error ? err.message : '未知错误'}`);
       }
+    }
+
+    // 检查是否有课程导入
+    const courseImport = results.find((r: any) => r.is_course_import);
+    
+    if (courseImport?.course) {
+      // 返回课程导入结果
+      return NextResponse.json({
+        success: true,
+        course: courseImport.course,
+        file_url: courseImport.file_url,
+        message: '课程内容解析成功，请完善信息后保存',
+      });
     }
 
     if (results.length === 0) {

@@ -7,40 +7,37 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabaseClient();
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get('page') || '1');
-    const pageSize = parseInt(searchParams.get('pageSize') || '10');
-    const region = searchParams.get('region') || '';
-    const courseName = searchParams.get('courseName') || '';
-    const instructor = searchParams.get('instructor') || '';
-    const startDateFrom = searchParams.get('startDateFrom') || '';
-    const startDateTo = searchParams.get('startDateTo') || '';
-    const sortBy = searchParams.get('sortBy') || 'start_date';
-    const sortOrder = searchParams.get('sortOrder') || 'asc';
+    const pageSize = parseInt(searchParams.get('pageSize') || '20');
+    const category = searchParams.get('category') || '';
+    const city = searchParams.get('city') || '';
+    const keyword = searchParams.get('keyword') || '';
+    const featured = searchParams.get('featured');
+    const published = searchParams.get('published');
 
     // 构建查询
     let query = supabase
       .from('courses')
       .select('*', { count: 'exact' });
 
-    // 添加搜索条件
-    if (region) {
-      query = query.ilike('region', `%${region}%`);
+    // 搜索条件
+    if (keyword) {
+      query = query.or(`course_name.ilike.%${keyword}%,course_code.ilike.%${keyword}%,category.ilike.%${keyword}%`);
     }
-    if (courseName) {
-      query = query.ilike('course_name', `%${courseName}%`);
+    if (category) {
+      query = query.eq('category', category);
     }
-    if (instructor) {
-      query = query.ilike('instructor', `%${instructor}%`);
+    if (city) {
+      query = query.ilike('city', `%${city}%`);
     }
-    // 日期范围筛选
-    if (startDateFrom) {
-      query = query.gte('start_date', startDateFrom);
+    if (featured === 'true') {
+      query = query.eq('is_featured', true);
     }
-    if (startDateTo) {
-      query = query.lte('start_date', startDateTo);
+    if (published === 'true') {
+      query = query.eq('is_published', true);
     }
 
     // 添加排序
-    query = query.order(sortBy as any, { ascending: sortOrder === 'asc' });
+    query = query.order('created_at', { ascending: false });
 
     // 添加分页
     const from = (page - 1) * pageSize;
@@ -54,15 +51,16 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
+    // 兼容旧格式
     return NextResponse.json({
       success: true,
-      data: {
-        courses: data || [],
-        total: count || 0,
+      data: data || [],
+      pagination: {
         page,
         pageSize,
+        total: count || 0,
         totalPages: Math.ceil((count || 0) / pageSize),
-      },
+      }
     });
   } catch (error: any) {
     console.error('[Courses API] Error:', error);
@@ -70,23 +68,37 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - 创建课程
+// POST - 创建或导入课程
 export async function POST(request: NextRequest) {
   try {
     const supabase = getSupabaseClient();
     const body = await request.json();
+    
     const {
       course_name,
+      course_code,
       course_description,
-      region,
+      course_intro,
+      category,
+      city,
       start_date,
       end_date,
       days,
       price,
       price_unit,
-      course_url,
       instructor,
-      attachment_url,
+      instructor_title,
+      instructor_intro,
+      target_audience,
+      benefits,
+      outline,
+      keywords,
+      thumbnail_url,
+      contact_phone,
+      contact_email,
+      slug,
+      is_published,
+      is_featured,
     } = body;
 
     // 验证必填字段
@@ -94,88 +106,53 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: '课程名称不能为空' }, { status: 400 });
     }
 
+    // 生成课程编号
+    const finalCourseCode = course_code || `MKT${Date.now().toString().slice(-6)}`;
+    
+    // 生成 slug
+    const finalSlug = slug || course_name.toLowerCase().replace(/[^\w\u4e00-\u9fa5]+/g, '-').replace(/^-|-$/g, '');
+
+    // 如果没有设置价格单位，设置默认值
+    const finalPriceUnit = price_unit || '元/人';
+
     const { data, error } = await supabase
       .from('courses')
       .insert({
         course_name,
+        course_code: finalCourseCode,
         course_description,
-        region,
+        course_intro,
+        category,
+        city,
         start_date,
         end_date,
         days,
         price,
-        price_unit: price_unit || '元',
-        course_url,
+        price_unit: finalPriceUnit,
         instructor,
-        attachment_url,
+        instructor_title,
+        instructor_intro,
+        target_audience,
+        benefits,
+        outline,
+        keywords,
+        thumbnail_url,
+        contact_phone,
+        contact_email,
+        slug: finalSlug,
+        is_published: is_published || false,
+        is_featured: is_featured || false,
+        view_count: 0,
       })
       .select()
       .single();
-
+    
     if (error) {
       console.error('[Courses API] Insert error:', error);
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, data });
-  } catch (error: any) {
-    console.error('[Courses API] Error:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-}
-
-// PUT - 更新课程
-export async function PUT(request: NextRequest) {
-  try {
-    const supabase = getSupabaseClient();
-    const body = await request.json();
-    const { id, ...updates } = body;
-
-    if (!id) {
-      return NextResponse.json({ success: false, error: '课程ID不能为空' }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-      .from('courses')
-      .update({ ...updates, updated_at: new Date().toISOString() })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) {
-      console.error('[Courses API] Update error:', error);
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true, data });
-  } catch (error: any) {
-    console.error('[Courses API] Error:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-  }
-}
-
-// DELETE - 删除课程
-export async function DELETE(request: NextRequest) {
-  try {
-    const supabase = getSupabaseClient();
-    const { searchParams } = new URL(request.url);
-    const id = searchParams.get('id');
-
-    if (!id) {
-      return NextResponse.json({ success: false, error: '课程ID不能为空' }, { status: 400 });
-    }
-
-    const { error } = await supabase
-      .from('courses')
-      .delete()
-      .eq('id', id);
-
-    if (error) {
-      console.error('[Courses API] Delete error:', error);
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('[Courses API] Error:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
