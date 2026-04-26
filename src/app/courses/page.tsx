@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -44,7 +44,8 @@ const CITIES = [
   '西安', '重庆', '苏州', '天津', '青岛', '厦门', '长沙', '郑州',
 ];
 
-export default function CourseListPage() {
+// 内部组件 - 使用 useSearchParams
+function CourseListContent() {
   const searchParams = useSearchParams();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
@@ -339,5 +340,18 @@ export default function CourseListPage() {
         )}
       </main>
     </div>
+  );
+}
+
+// 包装组件 - 添加 Suspense boundary
+export default function CourseListPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-orange-500" />
+      </div>
+    }>
+      <CourseListContent />
+    </Suspense>
   );
 }
