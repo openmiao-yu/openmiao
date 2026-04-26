@@ -104,24 +104,29 @@ function parseDays(daysStr: string): number | null {
 function parseCourseLine(line: string, month: string): any | null {
   if (!line || line.trim() === '') return null;
   
-  // 跳过表头和空行
-  if (line.includes('课程名称') || line.includes('讲师') || line.trim() === '') {
+  // 跳过表头行（检查是否以"课程名称"开头）
+  if (line.startsWith('课程名称,') || line.trim() === '') {
     return null;
   }
   
   // 使用逗号分割
   const parts = line.split(',');
+  console.log('[parseCourseLine] parts count:', parts.length, 'parts:', parts);
   
   if (parts.length < 5) return null;
   
   const courseName = cleanCourseName(parts[0]);
+  console.log('[parseCourseLine] courseName:', courseName);
   if (!courseName) return null;
   
   const daysStr = parts[4]?.trim() || '';
   const days = parseDays(daysStr);
   
   // 解析日期
-  const { startDate, endDate: parsedEndDate } = parseDate(parts[3]?.trim() || '', month);
+  const dateStr = parts[3]?.trim() || '';
+  console.log('[parseCourseLine] dateStr:', dateStr, 'month:', month);
+  const { startDate, endDate: parsedEndDate } = parseDate(dateStr, month);
+  console.log('[parseCourseLine] parsed dates:', startDate, parsedEndDate);
   
   // 计算结束日期的逻辑：
   // 1. 如果有明确的结束日期（parsedEndDate 不等于 startDate），使用它
@@ -167,24 +172,55 @@ export async function POST(request: NextRequest) {
     let skipped = 0;
     let errors: string[] = [];
     let currentMonth = '';
+    
+    console.log('[Course Import] Total lines:', lines.length);
 
     for (const line of lines) {
       const trimmed = line.trim();
       
+      if (!trimmed) continue; // 跳过空行
+      
       // 跳过标题行
-      if (trimmed.includes('【Sheet:') || trimmed.includes('课程名称,')) {
+      if (trimmed.includes('【Sheet:') || trimmed.startsWith('课程名称,')) {
+        console.log('[Course Import] Skipping header:', trimmed.substring(0, 50));
         continue;
       }
       
-      // 检查月份标记（如 "5." 或 "5.,"）
-      const monthMatch = trimmed.match(/^(\d+)\.?,?\s*$/);
-      if (monthMatch && !trimmed.includes(',')) {
-        currentMonth = monthMatch[1];
+      // 格式1: 单独的月份行标记（如 "5." 或 "5.,"）
+      const monthLineMatch = trimmed.match(/^(\d+)\.?,?\s*$/);
+      if (monthLineMatch && !trimmed.includes(',')) {
+        currentMonth = monthLineMatch[1];
+        console.log('[Course Import] Month changed to:', currentMonth);
         continue;
       }
 
-      const parsed = parseCourseLine(trimmed, currentMonth);
-      if (!parsed) continue;
+      // 格式2: CSV 行格式，包含月份列 "课程名,地区,月份,日期,..."
+      const csvParts = trimmed.split(',');
+      let courseLine = trimmed;
+      let lineMonth = currentMonth; // 默认使用当前月份
+      
+      // 如果是 CSV 格式（至少5列，第一列是课程名，不是纯数字月份）
+      if (csvParts.length >= 4) {
+        const firstCol = csvParts[0].trim();
+        // 检查是否是课程名（不是单独的月份数字）
+        if (firstCol && !/^\d+\.?$/.test(firstCol)) {
+          // 这是 CSV 格式行，从第3列（索引2）获取月份
+          if (csvParts.length > 2) {
+            const monthStr = csvParts[2].trim();
+            const monthMatch = monthStr.match(/(\d+)/);
+            if (monthMatch) {
+              lineMonth = monthMatch[1];
+            }
+          }
+          console.log('[Course Import] Parsing CSV line, month:', lineMonth, 'course:', csvParts[0]);
+        }
+      }
+
+      const parsed = parseCourseLine(courseLine, lineMonth);
+      if (!parsed) {
+        console.log('[Course Import] parseCourseLine returned null for:', trimmed.substring(0, 50));
+        continue;
+      }
 
       // 如果解析失败，记录错误
       if (!parsed.startDate) {
