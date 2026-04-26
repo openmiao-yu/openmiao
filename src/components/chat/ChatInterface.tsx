@@ -274,9 +274,12 @@ export function ChatInterface() {
               <Home className="w-4 h-4" />
             </Link>
           </Button>
-          <Button variant="outline" size="sm" onClick={() => window.location.href = '/admin'}>
-            <Settings className="w-4 h-4 mr-2" />
-            管理后台
+          {/* 用户入口 */}
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/profile">
+              <User className="w-4 h-4 mr-2" />
+              个人中心
+            </Link>
           </Button>
         </div>
 

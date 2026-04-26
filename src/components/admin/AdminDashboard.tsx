@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield, GraduationCap, Database } from 'lucide-react';
+import { BookOpen, Users, Settings, BarChart3, MessageSquare, Loader2, ArrowRight, Shield, GraduationCap, Database, AlertCircle } from 'lucide-react';
 
 interface Counts {
   documents: number;
@@ -13,9 +14,48 @@ interface Counts {
   courses: number;
 }
 
+interface UserInfo {
+  id: number;
+  role: string;
+  nickname: string;
+  email: string;
+}
+
 export function AdminDashboard() {
   const [counts, setCounts] = useState<Counts>({ documents: 0, users: 0, conversations: 0, courses: 0 });
   const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<UserInfo | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const router = useRouter();
+
+  // 权限检查
+  useEffect(() => {
+    async function checkAuth() {
+      try {
+        const res = await fetch('/api/auth/user');
+        const data = await res.json();
+        
+        if (!data.success || !data.user) {
+          router.push('/auth');
+          return;
+        }
+
+        // 检查是否是管理员或合伙人
+        if (data.user.role !== 'admin' && data.user.role !== 'partner') {
+          router.push('/profile');
+          return;
+        }
+
+        setUser(data.user);
+      } catch (e) {
+        console.error('Auth check error:', e);
+        router.push('/auth');
+      } finally {
+        setAuthLoading(false);
+      }
+    }
+    checkAuth();
+  }, [router]);
 
   useEffect(() => {
     async function loadCounts() {
@@ -44,6 +84,36 @@ export function AdminDashboard() {
     }
     loadCounts();
   }, []);
+
+  // 权限检查加载状态
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-4" />
+          <p className="text-gray-500">验证权限中...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // 无权限
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <Card className="w-full max-w-md">
+          <CardContent className="pt-6 text-center">
+            <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">无权限访问</h2>
+            <p className="text-gray-600 mb-4">您没有管理后台的访问权限</p>
+            <Button onClick={() => router.push('/profile')}>
+              返回个人中心
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const menuItems = [
     {

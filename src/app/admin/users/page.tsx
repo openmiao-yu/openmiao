@@ -1,40 +1,46 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ArrowLeft, Search, Users, Loader2, Shield, Mail, Phone } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Search, Shield, UserCog, Loader2, Check, X, Users } from 'lucide-react';
 
 interface User {
   id: number;
   email: string;
-  phone: string;
-  nickname: string;
+  phone: string | null;
+  nickname: string | null;
+  role: string;
   member_type: string;
   is_verified: boolean;
-  is_active: boolean;
-  login_count: number;
-  last_login_at: string | null;
   created_at: string;
 }
 
-const MEMBER_COLORS: Record<string, string> = {
-  free: 'bg-gray-100 text-gray-600',
-  basic: 'bg-blue-100 text-blue-600',
-  vip: 'bg-yellow-100 text-yellow-600',
-};
+interface Permission {
+  id: number;
+  permission_key: string;
+  permission_name: string;
+  description: string;
+  category: string;
+}
 
 export default function UsersAdminPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [searchKeyword, setSearchKeyword] = useState('');
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [userPermissions, setUserPermissions] = useState<string[]>([]);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     loadUsers();
+    loadPermissions();
   }, []);
 
   const loadUsers = async () => {
@@ -43,139 +49,263 @@ export default function UsersAdminPage() {
       const res = await fetch('/api/users');
       const data = await res.json();
       setUsers(data.data || []);
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      console.error('Load users error:', error);
     } finally {
       setLoading(false);
     }
   };
 
-  const filteredUsers = users.filter(u => {
-    const q = search.toLowerCase();
-    return (
-      u.email?.toLowerCase().includes(q) ||
-      u.phone?.includes(q) ||
-      u.nickname?.toLowerCase().includes(q)
+  const loadPermissions = async () => {
+    try {
+      const res = await fetch('/api/admin/permissions');
+      const data = await res.json();
+      setPermissions(data.data || []);
+    } catch (error) {
+      console.error('Load permissions error:', error);
+    }
+  };
+
+  const loadUserPermissions = async (userId: number) => {
+    try {
+      const res = await fetch(`/api/admin/user-permissions?userId=${userId}`);
+      const data = await res.json();
+      setUserPermissions(data.data || []);
+    } catch (error) {
+      console.error('Load user permissions error:', error);
+    }
+  };
+
+  const openPermissionDialog = async (user: User) => {
+    setSelectedUser(user);
+    await loadUserPermissions(user.id);
+    setDialogOpen(true);
+  };
+
+  const togglePermission = (permKey: string) => {
+    setUserPermissions(prev => 
+      prev.includes(permKey) 
+        ? prev.filter(p => p !== permKey)
+        : [...prev, permKey]
     );
+  };
+
+  const savePermissions = async () => {
+    if (!selectedUser) return;
+
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/user-permissions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: selectedUser.id,
+          permissions: userPermissions,
+        }),
+      });
+
+      if (res.ok) {
+        setDialogOpen(false);
+        loadUsers();
+      }
+    } catch (error) {
+      console.error('Save permissions error:', error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const updateUserRole = async (userId: number, newRole: string) => {
+    try {
+      const res = await fetch('/api/users/role', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, role: newRole }),
+      });
+
+      if (res.ok) {
+        loadUsers();
+      }
+    } catch (error) {
+      console.error('Update role error:', error);
+    }
+  };
+
+  // 按角色筛选
+  const filteredUsers = users.filter(user => {
+    const keyword = searchKeyword.toLowerCase();
+    const matchSearch = !keyword || 
+      user.email?.toLowerCase().includes(keyword) ||
+      user.nickname?.toLowerCase().includes(keyword) ||
+      user.phone?.includes(keyword);
+    return matchSearch;
   });
+
+  const getRoleBadge = (role: string) => {
+    const badges: Record<string, { text: string; color: string }> = {
+      user: { text: '普通用户', color: 'bg-gray-100 text-gray-700' },
+      member: { text: '会员用户', color: 'bg-yellow-100 text-yellow-700' },
+      admin: { text: '管理员', color: 'bg-red-100 text-red-700' },
+      partner: { text: '合伙人', color: 'bg-purple-100 text-purple-700' },
+    };
+    return badges[role] || badges.user;
+  };
+
+  // 按分类分组权限
+  const groupedPermissions = permissions.reduce((acc, perm) => {
+    const cat = perm.category || '其他';
+    if (!acc[cat]) acc[cat] = [];
+    acc[cat].push(perm);
+    return acc;
+  }, {} as Record<string, Permission[]>);
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* 顶部导航 */}
+      {/* Header */}
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center gap-4">
-              <Button variant="ghost" size="icon" onClick={() => window.location.href = '/admin'}>
-                <ArrowLeft className="w-5 h-5" />
-              </Button>
-              <Users className="w-6 h-6 text-green-600" />
+              <Users className="w-6 h-6 text-blue-600" />
               <h1 className="text-xl font-semibold">用户管理</h1>
             </div>
-            <Button variant="outline" size="icon" onClick={loadUsers} disabled={loading}>
-              <Loader2 className={cn("w-4 h-4", loading && "animate-spin")} />
-            </Button>
+            <div className="flex items-center gap-4">
+              <div className="relative">
+                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Input
+                  placeholder="搜索用户..."
+                  value={searchKeyword}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  className="pl-9 w-64"
+                />
+              </div>
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* 搜索 */}
-        <div className="flex gap-4 mb-6">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              placeholder="搜索邮箱、手机号或昵称..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </div>
-
-        {/* 用户列表 */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         <Card>
           <CardHeader>
             <CardTitle>用户列表</CardTitle>
-            <CardDescription>共 {users.length} 位注册用户</CardDescription>
           </CardHeader>
           <CardContent>
             {loading ? (
-              <div className="flex items-center justify-center h-64">
-                <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+              <div className="text-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
               </div>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>用户信息</TableHead>
+                    <TableHead>用户</TableHead>
+                    <TableHead>角色</TableHead>
                     <TableHead>会员类型</TableHead>
-                    <TableHead>认证状态</TableHead>
-                    <TableHead>登录次数</TableHead>
-                    <TableHead>最后登录</TableHead>
+                    <TableHead>认证</TableHead>
                     <TableHead>注册时间</TableHead>
+                    <TableHead>操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredUsers.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center py-8 text-gray-500">
-                        {search ? '没有找到匹配的用户' : '暂无注册用户'}
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredUsers.map(user => (
+                  {filteredUsers.map(user => {
+                    const roleBadge = getRoleBadge(user.role);
+                    return (
                       <TableRow key={user.id}>
                         <TableCell>
-                          <div className="space-y-1">
-                            {user.nickname && (
-                              <div className="font-medium">{user.nickname}</div>
-                            )}
-                            <div className="flex items-center gap-2 text-sm text-gray-500">
-                              {user.email && (
-                                <span className="flex items-center gap-1">
-                                  <Mail className="w-3 h-3" />
-                                  {user.email}
-                                </span>
-                              )}
-                              {user.phone && (
-                                <span className="flex items-center gap-1">
-                                  <Phone className="w-3 h-3" />
-                                  {user.phone}
-                                </span>
-                              )}
-                            </div>
+                          <div>
+                            <p className="font-medium">{user.nickname || '未设置昵称'}</p>
+                            <p className="text-sm text-gray-500">{user.email}</p>
                           </div>
                         </TableCell>
                         <TableCell>
-                          <Badge className={MEMBER_COLORS[user.member_type] || MEMBER_COLORS.free}>
-                            {user.member_type === 'vip' && '⭐ '}
-                            {user.member_type === 'free' ? '免费' : user.member_type === 'basic' ? '基础' : 'VIP'}
-                          </Badge>
+                          <select
+                            value={user.role}
+                            onChange={(e) => updateUserRole(user.id, e.target.value)}
+                            className="text-sm border rounded px-2 py-1"
+                          >
+                            <option value="user">普通用户</option>
+                            <option value="member">会员用户</option>
+                            <option value="admin">管理员</option>
+                            <option value="partner">合伙人</option>
+                          </select>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={user.is_verified ? 'default' : 'outline'}>
-                            {user.is_verified ? '已认证' : '未认证'}
-                          </Badge>
+                          <Badge variant="outline">{user.member_type || 'free'}</Badge>
                         </TableCell>
-                        <TableCell>{user.login_count || 0}</TableCell>
-                        <TableCell className="text-sm text-gray-500">
-                          {user.last_login_at
-                            ? new Date(user.last_login_at).toLocaleString('zh-CN')
-                            : '-'}
+                        <TableCell>
+                          {user.is_verified ? (
+                            <Check className="w-5 h-5 text-green-500" />
+                          ) : (
+                            <X className="w-5 h-5 text-gray-300" />
+                          )}
                         </TableCell>
                         <TableCell className="text-sm text-gray-500">
                           {new Date(user.created_at).toLocaleDateString('zh-CN')}
                         </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openPermissionDialog(user)}
+                          >
+                            <UserCog className="w-4 h-4 mr-1" />
+                            权限
+                          </Button>
+                        </TableCell>
                       </TableRow>
-                    ))
-                  )}
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
           </CardContent>
         </Card>
       </main>
+
+      {/* 权限分配弹窗 */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              分配权限 - {selectedUser?.nickname || selectedUser?.email}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6 py-4">
+            {Object.entries(groupedPermissions).map(([category, perms]) => (
+              <div key={category}>
+                <h3 className="font-medium text-gray-700 mb-3">{category}</h3>
+                <div className="space-y-2">
+                  {perms.map(perm => (
+                    <label
+                      key={perm.permission_key}
+                      className="flex items-start gap-3 p-3 rounded-lg border hover:bg-gray-50 cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={userPermissions.includes(perm.permission_key)}
+                        onChange={() => togglePermission(perm.permission_key)}
+                        className="mt-1 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+                      <div>
+                        <p className="font-medium">{perm.permission_name}</p>
+                        <p className="text-sm text-gray-500">{perm.description}</p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={savePermissions} disabled={saving}>
+              {saving ? '保存中...' : '保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
