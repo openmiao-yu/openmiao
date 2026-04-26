@@ -19,14 +19,40 @@ export async function POST(request: NextRequest) {
 
     const supabase = getSupabaseClient();
 
-    // 查询用户
-    const query = email 
-      ? supabase.from('users').select('*').eq('email', email).maybeSingle()
-      : supabase.from('users').select('*').eq('phone', phone).maybeSingle();
+    // 查询用户 - 邮箱和手机号都尝试查询
+    let user = null;
+    let userError = null;
 
-    const { data: user, error } = await query;
+    if (email) {
+      // 先尝试精确匹配
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('email', email)
+        .maybeSingle();
+      user = data;
+      userError = error;
+      
+      // 如果没找到，尝试大小写不敏感匹配
+      if (!user && email) {
+        const { data: caseInsensitiveUser } = await supabase
+          .from('users')
+          .select('*')
+          .ilike('email', email)
+          .maybeSingle();
+        user = caseInsensitiveUser;
+      }
+    } else if (phone) {
+      const { data, error } = await supabase
+        .from('users')
+        .select('*')
+        .eq('phone', phone)
+        .maybeSingle();
+      user = data;
+      userError = error;
+    }
 
-    if (error) throw new Error(`查询用户失败: ${error.message}`);
+    if (userError) throw new Error(`查询用户失败: ${userError.message}`);
 
     if (!user) {
       return NextResponse.json({ error: '用户不存在' }, { status: 401 });
