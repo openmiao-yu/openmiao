@@ -141,59 +141,24 @@ async function parseExcel(buffer: Buffer): Promise<string> {
 
       return sheets.join('\n\n');
     } else {
-      // 可能是 CSV 格式的文件，使用 XLSX 库解析
+      // CSV 文件：直接使用文本解析，避免 XLSX 错误解析日期
       try {
-        // 使用 XLSX 库正确解析 CSV
-        const workbook = XLSX.read(buffer, { 
-          type: 'buffer',
-          codepage: 65001, // UTF-8
-        });
-        
-        const sheets: string[] = [];
-        for (const sheetName of workbook.SheetNames) {
-          const sheet = workbook.Sheets[sheetName];
-          const data = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
-          
-          if (data && data.length > 0) {
-            // 转换为 CSV 格式（保持逗号分隔）
-            const textData = data.map((row) => 
-              row.map((cell: any) => {
-                if (cell === null || cell === undefined) return '';
-                // 如果单元格包含逗号、引号或换行，需要用引号包裹
-                const cellStr = String(cell);
-                if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
-                  return `"${cellStr.replace(/"/g, '""')}"`;
-                }
-                return cellStr;
-              }).join(',')
-            ).filter(row => row !== '').join('\n');
-            
-            sheets.push(textData);
-          }
+        // 尝试 UTF-8 with BOM
+        let text = buffer.toString('utf-8');
+        // 移除 UTF-8 BOM
+        if (text.charCodeAt(0) === 0xFEFF) {
+          text = text.slice(1);
         }
-        
-        const result = sheets.join('\n\n');
-        if (result.trim()) {
-          return result;
-        }
-      } catch (csvError) {
-        console.log('[Upload] XLSX CSV parse failed, trying raw text:', csvError);
-      }
-      
-      // 后备：尝试不同的编码方式读取
-      // 尝试 GBK 编码（中文 Windows 常用）
-      try {
-        const iconv = require('iconv-lite');
-        const text = iconv.decode(buffer, 'gbk');
-        if (text.trim()) {
-          return text;
-        }
+        return text;
       } catch (e) {
-        // 忽略
+        // 尝试 GBK 编码
+        try {
+          const iconv = await import('iconv-lite');
+          return iconv.decode(buffer, 'gbk');
+        } catch (e2) {
+          return buffer.toString('utf-8');
+        }
       }
-      
-      // 最后尝试 UTF-8
-      return buffer.toString('utf-8');
     }
   } catch (error) {
     console.error('Excel parse error:', error);
