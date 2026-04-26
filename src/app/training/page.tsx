@@ -105,10 +105,15 @@ export default function TrainingCoursesPage() {
 
   const hasFilters = courseName || region || instructor || startDateFrom || startDateTo;
 
-  // 跳转到课程链接
+  // 跳转到课程链接 - 自动处理缺少协议前缀的 URL
   const handleCourseClick = (course: Course) => {
     if (course.course_url) {
-      window.open(course.course_url, '_blank');
+      let url = course.course_url.trim();
+      // 如果没有协议前缀，自动添加 https://
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = 'https://' + url;
+      }
+      window.open(url, '_blank');
     }
   };
 

@@ -273,15 +273,21 @@ export default function CoursesAdminPage() {
     setEditDialogOpen(true);
   };
 
-  // 保存编辑
+  // 保存编辑 - 自动处理链接协议前缀
   const handleSaveEdit = async () => {
     if (!editingCourse) return;
     setSaving(true);
     try {
+      // 确保课程链接有协议前缀
+      let courseUrl = formData.course_url?.trim() || '';
+      if (courseUrl && !courseUrl.startsWith('http://') && !courseUrl.startsWith('https://')) {
+        courseUrl = 'https://' + courseUrl;
+      }
+      
       const res = await fetch('/api/courses', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: editingCourse.id, ...formData }),
+        body: JSON.stringify({ id: editingCourse.id, ...formData, course_url: courseUrl }),
       });
       const data = await res.json();
       if (data.success) {
@@ -315,7 +321,7 @@ export default function CoursesAdminPage() {
     }
   };
 
-  // 新增
+  // 新增 - 自动处理链接协议前缀
   const handleAdd = async () => {
     if (!newCourse.course_name) {
       alert('请填写课程名称');
@@ -323,10 +329,16 @@ export default function CoursesAdminPage() {
     }
     setSaving(true);
     try {
+      // 确保课程链接有协议前缀
+      let courseUrl = newCourse.course_url?.trim() || '';
+      if (courseUrl && !courseUrl.startsWith('http://') && !courseUrl.startsWith('https://')) {
+        courseUrl = 'https://' + courseUrl;
+      }
+      
       const res = await fetch('/api/courses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...newCourse, price_unit: '元' }),
+        body: JSON.stringify({ ...newCourse, course_url: courseUrl, price_unit: '元' }),
       });
       const data = await res.json();
       if (data.success) {
@@ -717,7 +729,7 @@ export default function CoursesAdminPage() {
                         <TableCell>
                           {course.course_url ? (
                             <a
-                              href={course.course_url}
+                              href={course.course_url.startsWith('http') ? course.course_url : `https://${course.course_url}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="text-blue-600 hover:underline inline-flex items-center gap-1"
