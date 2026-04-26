@@ -31,6 +31,12 @@ export function AdminDashboard() {
   // 权限检查
   useEffect(() => {
     async function checkAuth() {
+      // 开发环境下跳过认证检查
+      if (process.env.NEXT_PUBLIC_COZE_PROJECT_ENV === 'DEV') {
+        setAuthLoading(false);
+        return;
+      }
+
       try {
         const res = await fetch('/api/auth/user');
         const data = await res.json();
