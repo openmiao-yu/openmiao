@@ -155,12 +155,17 @@ async function parseExcel(buffer: Buffer): Promise<string> {
           const data = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
           
           if (data && data.length > 0) {
-            // 转换为文本格式
+            // 转换为 CSV 格式（保持逗号分隔）
             const textData = data.map((row) => 
               row.map((cell: any) => {
                 if (cell === null || cell === undefined) return '';
-                return String(cell);
-              }).filter(cell => cell !== '').join(' | ')
+                // 如果单元格包含逗号、引号或换行，需要用引号包裹
+                const cellStr = String(cell);
+                if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
+                  return `"${cellStr.replace(/"/g, '""')}"`;
+                }
+                return cellStr;
+              }).join(',')
             ).filter(row => row !== '').join('\n');
             
             sheets.push(textData);
@@ -325,20 +330,26 @@ async function processFile(file: File, defaultCategory: string, uploadType?: str
 
   // 如果是 Excel/CSV 文件，自动导入课程数据
   let coursesImported = 0;
+  let importResult = null;
   if (['xlsx', 'xls', 'csv'].includes(fileInfo.parser)) {
     try {
+      console.log('[Upload] Starting course import, content length:', content.length);
+      console.log('[Upload] Content preview:', content.substring(0, 200));
+      
       // 解析课程数据并导入
       const importRes = await fetch(`${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:5000'}/api/courses/import`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content, filename: file.name }),
       });
-      const importData = await importRes.json();
-      if (importData.success) {
-        coursesImported = importData.data.imported;
+      importResult = await importRes.json();
+      console.log('[Upload] Import result:', JSON.stringify(importResult));
+      
+      if (importResult.success) {
+        coursesImported = importResult.data.imported;
       }
     } catch (e) {
-      console.log('Auto import courses failed:', e);
+      console.error('[Upload] Auto import courses failed:', e);
     }
   }
 
@@ -351,6 +362,9 @@ async function processFile(file: File, defaultCategory: string, uploadType?: str
     file_type: fileInfo.parser,
     content_length: content.length,
     courses_imported: coursesImported,
+    import_skipped: importResult?.data?.skipped || 0,
+    import_errors: importResult?.data?.errors || [],
+    import_message: importResult?.data?.message || '',
     created_at: data.created_at,
   };
 }

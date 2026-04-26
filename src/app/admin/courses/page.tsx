@@ -440,16 +440,34 @@ export default function CoursesAdminPage() {
       if (result.success) {
         // 提取导入的课程数量
         let totalImported = 0;
+        let totalSkipped = 0;
+        let allErrors: string[] = [];
+        let importMessages: string[] = [];
+        
         for (const item of result.data || []) {
           if (item.courses_imported) {
             totalImported += item.courses_imported;
           }
+          if (item.import_skipped) {
+            totalSkipped += item.import_skipped;
+          }
+          if (item.import_errors && item.import_errors.length > 0) {
+            allErrors = allErrors.concat(item.import_errors);
+          }
+          if (item.import_message) {
+            importMessages.push(item.import_message);
+          }
+        }
+        
+        // 如果没有任何导入也没有错误，提示用户检查文件格式
+        if (totalImported === 0 && totalSkipped === 0 && allErrors.length === 0) {
+          allErrors.push('未找到可导入的课程数据，请检查文件格式是否正确');
         }
         
         setImportResult({
           imported: totalImported,
-          skipped: 0,
-          errors: result.errors || [],
+          skipped: totalSkipped,
+          errors: allErrors.length > 0 ? allErrors : importMessages,
         });
         
         // 刷新列表
