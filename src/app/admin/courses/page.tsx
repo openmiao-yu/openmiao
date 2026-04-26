@@ -1,133 +1,423 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { 
-  Plus, Upload, FileText, Edit, Trash2, Eye, EyeOff, 
-  Search, Download, Copy, Check, Loader2, Table, 
-  BookOpen, User, Award, FileUp
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Home,
+  BookOpen,
+  Settings2,
+  Plus,
+  Search,
+  RefreshCw,
+  Edit,
+  Trash2,
+  Download,
+  Upload,
+  Loader2,
+  FileSpreadsheet,
+  AlertCircle,
+  CheckCircle,
+  X,
+  ExternalLink,
+  ChevronLeft,
+  ChevronRight,
+  FileDown,
+  Square,
+  CheckSquare,
 } from 'lucide-react';
-import Link from 'next/link';
 
 interface Course {
   id: number;
   course_name: string;
-  course_code: string;
   course_description?: string;
-  course_intro?: string;
-  category?: string;
-  city?: string;
+  region?: string;
   start_date?: string;
   end_date?: string;
   days?: number;
   price?: number;
   price_unit?: string;
+  course_url?: string;
   instructor?: string;
-  instructor_title?: string;
-  instructor_intro?: string;
-  target_audience?: string;
-  benefits?: string;
-  outline?: string;
-  keywords?: string;
-  thumbnail_url?: string;
-  contact_phone?: string;
-  contact_email?: string;
-  schedule_info?: string;
-  slug?: string;
-  is_published: boolean;
-  is_featured: boolean;
-  view_count: number;
-  created_at: string;
+  attachment_url?: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
-export default function CourseAdminPage() {
+interface CoursesResponse {
+  success: boolean;
+  data?: {
+    courses: Course[];
+    total: number;
+    page: number;
+    pageSize: number;
+    totalPages: number;
+  };
+  error?: string;
+}
+
+export default function CoursesAdminPage() {
+  // 状态
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchKeyword, setSearchKeyword] = useState('');
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalPages, setTotalPages] = useState(1);
+
+  // 搜索筛选
+  const [region, setRegion] = useState('');
+  const [courseName, setCourseName] = useState('');
+  const [instructor, setInstructor] = useState('');
+  const [startDateFrom, setStartDateFrom] = useState('');
+  const [startDateTo, setStartDateTo] = useState('');
+  const [searching, setSearching] = useState(false);
+
+  // 导出
+  const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<'selected' | 'all'>('all');
+
+  // 编辑弹窗
   const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [editingCourse, setEditingCourse] = useState<Partial<Course>>({});
+  const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [formData, setFormData] = useState<Partial<Course>>({});
   const [saving, setSaving] = useState(false);
+
+  // 删除确认
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  // 新增弹窗
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [newCourse, setNewCourse] = useState<Partial<Course>>({});
+
+  // 导入弹窗
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
   const [importing, setImporting] = useState(false);
-  const [copiedId, setCopiedId] = useState<number | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [importResult, setImportResult] = useState<any>(null);
+  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    loadCourses();
-  }, []);
+  // 批量选择
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
 
-  const loadCourses = async () => {
+  // 全部删除
+  const [deleteAllDialogOpen, setDeleteAllDialogOpen] = useState(false);
+  const [deleteAllLoading, setDeleteAllLoading] = useState(false);
+
+  // 下载模板
+  const downloadTemplate = () => {
+    const headers = ['课程名称', '地区', '开课月份', '开课日期', '天数', '价格', '讲师', '课程链接'];
+    const exampleRows = [
+      ['非人力资源经理的人力资源管理', '南京', '4', '23日', '2', '3800', '王可新', ''],
+      ['AI数字化转型实战训练营', '上海', '5', '15日-16日', '2', '4800', '讲师团', 'https://example.com/course1'],
+      ['MTP管理才能发展训练', '北京', '6', '10日-12日', '3', '5800', '钱庆涛', ''],
+    ];
+    const csv = [headers, ...exampleRows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `课程导入模板_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // 全选/取消全选
+  const toggleSelectAll = () => {
+    if (selectedIds.size === courses.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(courses.map((c) => c.id)));
+    }
+  };
+
+  // 选择/取消单个
+  const toggleSelect = (id: number) => {
+    const newSet = new Set(selectedIds);
+    if (newSet.has(id)) {
+      newSet.delete(id);
+    } else {
+      newSet.add(id);
+    }
+    setSelectedIds(newSet);
+  };
+
+  // 批量删除
+  const handleBatchDelete = async () => {
+    if (selectedIds.size === 0) return;
+    
+    setBatchDeleting(true);
     try {
-      const res = await fetch('/api/courses?page=1&pageSize=100');
+      const deletePromises = Array.from(selectedIds).map((id) =>
+        fetch(`/api/courses?id=${id}`, { method: 'DELETE' })
+      );
+      await Promise.all(deletePromises);
+      setSelectedIds(new Set());
+      setBatchDeleteDialogOpen(false);
+      fetchCourses();
+    } catch (error) {
+      alert('批量删除失败');
+    } finally {
+      setBatchDeleting(false);
+    }
+  };
+
+  // 全部删除
+  const handleDeleteAll = async () => {
+    setDeleteAllLoading(true);
+    try {
+      // 获取所有课程并删除
+      const res = await fetch('/api/courses?page=1&pageSize=10000');
       const data = await res.json();
-      if (data.data) {
-        setCourses(data.data);
+      
+      if (data.success && data.data && data.data.courses.length > 0) {
+        const deletePromises = data.data.courses.map((course: Course) =>
+          fetch(`/api/courses?id=${course.id}`, { method: 'DELETE' })
+        );
+        await Promise.all(deletePromises);
+      }
+      
+      setDeleteAllDialogOpen(false);
+      setSelectedIds(new Set());
+      fetchCourses(true);
+    } catch (error) {
+      alert('全部删除失败');
+    } finally {
+      setDeleteAllLoading(false);
+    }
+  };
+
+  // 获取课程列表
+  const fetchCourses = async (resetPage = false) => {
+    setLoading(true);
+    try {
+      const currentPage = resetPage ? 1 : page;
+      const params = new URLSearchParams({
+        page: currentPage.toString(),
+        pageSize: pageSize.toString(),
+      });
+      if (region) params.append('region', region);
+      if (courseName) params.append('courseName', courseName);
+      if (instructor) params.append('instructor', instructor);
+      if (startDateFrom) params.append('startDateFrom', startDateFrom);
+      if (startDateTo) params.append('startDateTo', startDateTo);
+
+      const res = await fetch(`/api/courses?${params}`);
+      const data: CoursesResponse = await res.json();
+
+      if (data.success && data.data) {
+        setCourses(data.data.courses);
+        setTotal(data.data.total);
+        setTotalPages(data.data.totalPages);
+        if (resetPage) setPage(1);
       }
     } catch (error) {
-      console.error('Failed to load courses:', error);
+      console.error('获取课程列表失败:', error);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSave = async () => {
+  useEffect(() => {
+    fetchCourses();
+  }, [page, pageSize]);
+
+  // 搜索
+  const handleSearch = () => {
+    fetchCourses(true);
+  };
+
+  // 重置
+  const handleReset = () => {
+    setRegion('');
+    setCourseName('');
+    setInstructor('');
+    setStartDateFrom('');
+    setStartDateTo('');
+    setSelectedIds(new Set());
+    fetchCourses(true);
+  };
+
+  // 打开编辑
+  const handleEdit = (course: Course) => {
+    setEditingCourse(course);
+    setFormData({ ...course });
+    setEditDialogOpen(true);
+  };
+
+  // 保存编辑
+  const handleSaveEdit = async () => {
+    if (!editingCourse) return;
     setSaving(true);
     try {
-      const method = editingCourse.id ? 'PUT' : 'POST';
-      const url = editingCourse.id ? `/api/courses/${editingCourse.id}` : '/api/courses';
-      
-      const res = await fetch(url, {
-        method,
+      const res = await fetch('/api/courses', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingCourse),
+        body: JSON.stringify({ id: editingCourse.id, ...formData }),
       });
-      
-      if (res.ok) {
+      const data = await res.json();
+      if (data.success) {
         setEditDialogOpen(false);
-        loadCourses();
-        setEditingCourse({});
+        fetchCourses();
+      } else {
+        alert(data.error || '保存失败');
       }
     } catch (error) {
-      console.error('Failed to save:', error);
+      alert('保存失败');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('确定要删除这门课程吗？')) return;
-    
+  // 删除
+  const handleDelete = async () => {
+    if (!deletingId) return;
     try {
-      await fetch(`/api/courses/${id}`, { method: 'DELETE' });
-      loadCourses();
+      const res = await fetch(`/api/courses?id=${deletingId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        setDeleteDialogOpen(false);
+        setDeletingId(null);
+        fetchCourses();
+      } else {
+        alert(data.error || '删除失败');
+      }
     } catch (error) {
-      console.error('Failed to delete:', error);
+      alert('删除失败');
     }
   };
 
-  const handleTogglePublish = async (course: Course) => {
+  // 新增
+  const handleAdd = async () => {
+    if (!newCourse.course_name) {
+      alert('请填写课程名称');
+      return;
+    }
+    setSaving(true);
     try {
-      await fetch(`/api/courses/${course.id}`, {
-        method: 'PUT',
+      const res = await fetch('/api/courses', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ is_published: !course.is_published }),
+        body: JSON.stringify({ ...newCourse, price_unit: '元' }),
       });
-      loadCourses();
+      const data = await res.json();
+      if (data.success) {
+        setAddDialogOpen(false);
+        setNewCourse({});
+        fetchCourses(true);
+      } else {
+        alert(data.error || '添加失败');
+      }
     } catch (error) {
-      console.error('Failed to toggle publish:', error);
+      alert('添加失败');
+    } finally {
+      setSaving(false);
     }
   };
 
+  // 导出
+  const handleExport = async () => {
+    let exportCourses: Course[] = [];
+    
+    if (exportMode === 'selected') {
+      // 导出已选择的课程
+      exportCourses = courses.filter(c => selectedIds.has(c.id));
+    } else {
+      // 导出全部课程（需要获取所有数据）
+      try {
+        const params = new URLSearchParams({ pageSize: '10000' });
+        if (region) params.append('region', region);
+        if (courseName) params.append('courseName', courseName);
+        if (instructor) params.append('instructor', instructor);
+        if (startDateFrom) params.append('startDateFrom', startDateFrom);
+        if (startDateTo) params.append('startDateTo', startDateTo);
+        
+        const res = await fetch(`/api/courses?${params}`);
+        const data = await res.json();
+        if (data.success && data.data) {
+          exportCourses = data.data.courses;
+        }
+      } catch (error) {
+        alert('导出失败');
+        return;
+      }
+    }
+    
+    if (exportCourses.length === 0) {
+      alert('没有可导出的课程');
+      return;
+    }
+    
+    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '价格单位', '讲师', '课程链接'];
+    const rows = exportCourses.map((c) => [
+      c.course_name,
+      c.region || '',
+      c.start_date || '',
+      c.end_date || '',
+      c.days || '',
+      c.price || '',
+      c.price_unit || '元',
+      c.instructor || '',
+      c.course_url || '',
+    ]);
+    const csv = [headers, ...rows].map((r) => r.join(',')).join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `courses_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setExportDialogOpen(false);
+  };
+
+  // 处理文件选择
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const ext = file.name.split('.').pop()?.toLowerCase();
+      // 支持 Excel 和 Word/PDF 导入
+      if (['xlsx', 'xls', 'csv', 'docx', 'doc', 'pdf'].includes(ext || '')) {
+        setImportFile(file);
+        setImportResult(null);
+      } else {
+        alert('请选择支持的文件格式 (.xlsx, .xls, .csv, .docx, .pdf)');
+        e.target.value = '';
+      }
+    }
+  };
+
+  // 导入课程
   const handleImport = async () => {
-    if (!selectedFile) {
+    if (!importFile) {
       alert('请选择要导入的文件');
       return;
     }
@@ -136,545 +426,790 @@ export default function CourseAdminPage() {
     setImportResult(null);
 
     try {
+      // 读取文件内容
       const formData = new FormData();
-      formData.append('file', selectedFile);
-      formData.append('type', 'course');
+      formData.append('files', importFile);
 
       const res = await fetch('/api/upload', {
         method: 'POST',
         body: formData,
       });
 
-      const data = await res.json();
-      
-      if (data.success && data.course) {
+      const result = await res.json();
+
+      if (result.success) {
+        // 提取导入的课程数量
+        let totalImported = 0;
+        for (const item of result.data || []) {
+          if (item.courses_imported) {
+            totalImported += item.courses_imported;
+          }
+        }
+        
         setImportResult({
-          success: true,
-          course: data.course,
+          imported: totalImported,
+          skipped: 0,
+          errors: result.errors || [],
         });
-        // 自动填充编辑表单
-        setEditingCourse(data.course);
-        setImportDialogOpen(false);
-        setEditDialogOpen(true);
+        
+        // 刷新列表
+        fetchCourses(true);
       } else {
         setImportResult({
-          success: false,
-          error: data.error || '导入失败',
+          imported: 0,
+          skipped: 0,
+          errors: [result.error || '导入失败'],
         });
       }
     } catch (error) {
       setImportResult({
-        success: false,
-        error: '导入失败',
+        imported: 0,
+        skipped: 0,
+        errors: ['导入过程出错，请重试'],
       });
     } finally {
       setImporting(false);
     }
   };
 
-  const copyCourseUrl = (course: Course) => {
-    const url = `${window.location.origin}/courses/${course.slug || course.id}`;
-    navigator.clipboard.writeText(url);
-    setCopiedId(course.id);
-    setTimeout(() => setCopiedId(null), 2000);
+  // 关闭导入弹窗并重置
+  const handleCloseImportDialog = () => {
+    setImportDialogOpen(false);
+    setImportFile(null);
+    setImportResult(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const filteredCourses = courses.filter(c => 
-    c.course_name?.includes(searchKeyword) ||
-    c.course_code?.includes(searchKeyword) ||
-    c.category?.includes(searchKeyword) ||
-    c.city?.includes(searchKeyword)
-  );
-
   return (
-    <div className="container mx-auto py-8">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">课程管理</h1>
-        <div className="flex gap-2">
-          <Button onClick={() => setImportDialogOpen(true)} variant="outline">
-            <Upload className="w-4 h-4 mr-2" />
-            导入课程
-          </Button>
-          <Button onClick={() => {
-            setEditingCourse({
-              is_published: false,
-              is_featured: false,
-              price_unit: '元/人',
-            });
-            setEditDialogOpen(true);
-          }}>
-            <Plus className="w-4 h-4 mr-2" />
-            添加课程
-          </Button>
+    <div className="min-h-screen bg-gray-50">
+      {/* 顶部导航 */}
+      <div className="bg-green-700 text-white">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-6">
+          <Link href="/admin" className="flex items-center gap-2 hover:text-green-100">
+            <Home className="w-4 h-4" />
+            首页
+          </Link>
+          <Link href="/admin/courses" className="flex items-center gap-2 bg-green-800 px-4 py-2 rounded-md">
+            <BookOpen className="w-4 h-4" />
+            企业培训课程
+          </Link>
+          <Link href="/admin/prompts" className="flex items-center gap-2 hover:text-green-100">
+            <Settings2 className="w-4 h-4" />
+            提示词
+          </Link>
         </div>
       </div>
 
-      {/* 搜索框 */}
-      <div className="mb-4">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <Input
-            placeholder="搜索课程名称、编号、类别、城市..."
-            value={searchKeyword}
-            onChange={e => setSearchKeyword(e.target.value)}
-            className="pl-10 max-w-md"
-          />
-        </div>
-      </div>
-
-      {/* 课程列表 */}
-      <Card>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50 border-b">
-                <tr>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">课程编号</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">课程名称</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">类别</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">城市</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">价格</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">状态</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">浏览</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-gray-600">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {loading ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
-                      加载中...
-                    </td>
-                  </tr>
-                ) : filteredCourses.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-gray-500">
-                      暂无课程
-                    </td>
-                  </tr>
-                ) : (
-                  filteredCourses.map(course => (
-                    <tr key={course.id} className="hover:bg-gray-50">
-                      <td className="px-4 py-3 text-sm">
-                        <code className="bg-gray-100 px-2 py-1 rounded text-xs">
-                          {course.course_code}
-                        </code>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-gray-900">{course.course_name}</div>
-                        {course.start_date && (
-                          <div className="text-xs text-gray-500 mt-1">
-                            {course.start_date} ~ {course.end_date}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
-                        {course.category || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-600">
-                        {course.city || '-'}
-                      </td>
-                      <td className="px-4 py-3 text-sm">
-                        {course.price ? (
-                          <span className="text-orange-600 font-medium">
-                            ¥{course.price}{course.price_unit}
-                          </span>
-                        ) : '-'}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <Badge variant={course.is_published ? 'default' : 'secondary'}>
-                            {course.is_published ? '已发布' : '草稿'}
-                          </Badge>
-                          {course.is_featured && (
-                            <Badge variant="outline" className="text-yellow-600 border-yellow-600">
-                              精选
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-sm text-gray-500">
-                        {course.view_count || 0}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => copyCourseUrl(course)}
-                            title="复制链接"
-                          >
-                            {copiedId === course.id ? (
-                              <Check className="w-4 h-4 text-green-600" />
-                            ) : (
-                              <Copy className="w-4 h-4" />
-                            )}
-                          </Button>
-                          {course.slug && (
-                            <Button variant="ghost" size="icon" asChild title="预览">
-                              <Link href={`/courses/${course.slug}`} target="_blank">
-                                <Eye className="w-4 h-4" />
-                              </Link>
-                            </Button>
-                          )}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleTogglePublish(course)}
-                            title={course.is_published ? '取消发布' : '发布'}
-                          >
-                            {course.is_published ? (
-                              <EyeOff className="w-4 h-4" />
-                            ) : (
-                              <Eye className="w-4 h-4" />
-                            )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => {
-                              setEditingCourse(course);
-                              setEditDialogOpen(true);
-                            }}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDelete(course.id)}
-                          >
-                            <Trash2 className="w-4 h-4 text-red-500" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 编辑课程对话框 */}
-      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {editingCourse.id ? '编辑课程' : '添加课程'}
-            </DialogTitle>
-          </DialogHeader>
-          
-          <Tabs defaultValue="basic" className="w-full">
-            <TabsList className="grid w-full grid-cols-4">
-              <TabsTrigger value="basic">基本信息</TabsTrigger>
-              <TabsTrigger value="content">课程内容</TabsTrigger>
-              <TabsTrigger value="instructor">讲师介绍</TabsTrigger>
-              <TabsTrigger value="settings">其他设置</TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="basic" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>课程编号</Label>
-                  <Input
-                    value={editingCourse.course_code || ''}
-                    onChange={e => setEditingCourse({...editingCourse, course_code: e.target.value})}
-                    placeholder="如 MKT060578"
-                  />
-                </div>
-                <div>
-                  <Label>课程名称 *</Label>
-                  <Input
-                    value={editingCourse.course_name || ''}
-                    onChange={e => setEditingCourse({...editingCourse, course_name: e.target.value})}
-                    placeholder="课程全称"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>所属类别</Label>
-                  <Input
-                    value={editingCourse.category || ''}
-                    onChange={e => setEditingCourse({...editingCourse, category: e.target.value})}
-                    placeholder="如 采购管理培训"
-                  />
-                </div>
-                <div>
-                  <Label>授课城市</Label>
-                  <Input
-                    value={editingCourse.city || ''}
-                    onChange={e => setEditingCourse({...editingCourse, city: e.target.value})}
-                    placeholder="如 深圳"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>开课日期</Label>
-                  <Input
-                    type="date"
-                    value={editingCourse.start_date || ''}
-                    onChange={e => setEditingCourse({...editingCourse, start_date: e.target.value})}
-                  />
-                </div>
-                <div>
-                  <Label>结束日期</Label>
-                  <Input
-                    type="date"
-                    value={editingCourse.end_date || ''}
-                    onChange={e => setEditingCourse({...editingCourse, end_date: e.target.value})}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>课程价格</Label>
-                  <Input
-                    type="number"
-                    value={editingCourse.price || ''}
-                    onChange={e => setEditingCourse({...editingCourse, price: parseFloat(e.target.value)})}
-                    placeholder="0"
-                  />
-                </div>
-                <div>
-                  <Label>价格单位</Label>
-                  <Input
-                    value={editingCourse.price_unit || '元/人'}
-                    onChange={e => setEditingCourse({...editingCourse, price_unit: e.target.value})}
-                    placeholder="如 元/人"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label>课程简介</Label>
-                <Textarea
-                  value={editingCourse.course_intro || ''}
-                  onChange={e => setEditingCourse({...editingCourse, course_intro: e.target.value})}
-                  placeholder="简要介绍课程"
-                  rows={3}
-                />
-              </div>
-
-              <div>
-                <Label>课程关键字（SEO）</Label>
+      {/* 主内容 */}
+      <div className="max-w-7xl mx-auto px-4 py-6">
+        {/* 搜索筛选区 */}
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            <div className="flex flex-wrap items-end gap-4">
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">地区:</label>
                 <Input
-                  value={editingCourse.keywords || ''}
-                  onChange={e => setEditingCourse({...editingCourse, keywords: e.target.value})}
-                  placeholder="用逗号分隔，如 深圳采购培训,招投标管理"
+                  placeholder="请输入地区"
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  className="w-40"
                 />
               </div>
-            </TabsContent>
-
-            <TabsContent value="content" className="space-y-4">
-              <div>
-                <Label>培训收益</Label>
-                <Textarea
-                  value={editingCourse.benefits || ''}
-                  onChange={e => setEditingCourse({...editingCourse, benefits: e.target.value})}
-                  placeholder="每行一条收益，如：
-1.了解招投标商务谈判的特点与基本原则
-2.掌握采购招标全流程"
-                  rows={6}
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">课程名称:</label>
+                <Input
+                  placeholder="请输入课程名称"
+                  value={courseName}
+                  onChange={(e) => setCourseName(e.target.value)}
+                  className="w-48"
                 />
               </div>
-
-              <div>
-                <Label>培训对象</Label>
-                <Textarea
-                  value={editingCourse.target_audience || ''}
-                  onChange={e => setEditingCourse({...editingCourse, target_audience: e.target.value})}
-                  placeholder="描述培训对象"
-                  rows={3}
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">讲师:</label>
+                <Input
+                  placeholder="请输入讲师名称"
+                  value={instructor}
+                  onChange={(e) => setInstructor(e.target.value)}
+                  className="w-40"
                 />
               </div>
-
-              <div>
-                <Label>课程大纲</Label>
-                <Textarea
-                  value={editingCourse.outline || ''}
-                  onChange={e => setEditingCourse({...editingCourse, outline: e.target.value})}
-                  placeholder="课程大纲内容，支持富文本格式"
-                  rows={12}
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium whitespace-nowrap">开课时间:</label>
+                <Input
+                  type="date"
+                  value={startDateFrom}
+                  onChange={(e) => setStartDateFrom(e.target.value)}
+                  className="w-36"
+                  placeholder="开始日期"
+                />
+                <span className="text-gray-400">至</span>
+                <Input
+                  type="date"
+                  value={startDateTo}
+                  onChange={(e) => setStartDateTo(e.target.value)}
+                  className="w-36"
+                  placeholder="结束日期"
                 />
               </div>
-            </TabsContent>
-
-            <TabsContent value="instructor" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>讲师姓名</Label>
-                  <Input
-                    value={editingCourse.instructor || ''}
-                    onChange={e => setEditingCourse({...editingCourse, instructor: e.target.value})}
-                    placeholder="讲师姓名"
-                  />
-                </div>
-                <div>
-                  <Label>讲师头衔</Label>
-                  <Input
-                    value={editingCourse.instructor_title || ''}
-                    onChange={e => setEditingCourse({...editingCourse, instructor_title: e.target.value})}
-                    placeholder="如 清华大学MBA"
-                  />
-                </div>
+              <div className="flex items-center gap-2">
+                <Button onClick={handleSearch} disabled={loading} className="bg-green-600 hover:bg-green-700">
+                  <Search className="w-4 h-4 mr-1" />
+                  查询
+                </Button>
+                <Button variant="outline" onClick={handleReset}>
+                  重置
+                </Button>
               </div>
+            </div>
+          </CardContent>
+        </Card>
 
-              <div>
-                <Label>讲师介绍</Label>
-                <Textarea
-                  value={editingCourse.instructor_intro || ''}
-                  onChange={e => setEditingCourse({...editingCourse, instructor_intro: e.target.value})}
-                  placeholder="讲师的详细介绍"
-                  rows={10}
-                />
-              </div>
-            </TabsContent>
+        {/* 操作按钮区 */}
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-2">
+            <Button onClick={() => setAddDialogOpen(true)} className="bg-green-600 hover:bg-green-700">
+              <Plus className="w-4 h-4 mr-1" />
+              新增
+            </Button>
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+              <Upload className="w-4 h-4 mr-1" />
+              导入
+            </Button>
+            <Button variant="outline" onClick={() => setExportDialogOpen(true)}>
+              <Download className="w-4 h-4 mr-1" />
+              导出
+            </Button>
+            <Button variant="outline" onClick={() => fetchCourses()}>
+              <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
+              刷新
+            </Button>
+            {total > 0 && (
+              <Button 
+                variant="destructive" 
+                onClick={() => setDeleteAllDialogOpen(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                删除全部 ({total})
+              </Button>
+            )}
+          </div>
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-gray-600">
+                已选择 <span className="font-medium text-green-600">{selectedIds.size}</span> 项
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setBatchDeleteDialogOpen(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                批量删除
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setSelectedIds(new Set())}>
+                取消选择
+              </Button>
+            </div>
+          )}
+        </div>
 
-            <TabsContent value="settings" className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>URL别名（英文）</Label>
-                  <Input
-                    value={editingCourse.slug || ''}
-                    onChange={e => setEditingCourse({...editingCourse, slug: e.target.value.toLowerCase().replace(/\s+/g, '-')})}
-                    placeholder="如 contract-management"
-                  />
-                </div>
-                <div>
-                  <Label>缩略图URL</Label>
-                  <Input
-                    value={editingCourse.thumbnail_url || ''}
-                    onChange={e => setEditingCourse({...editingCourse, thumbnail_url: e.target.value})}
-                    placeholder="课程封面图片URL"
-                  />
-                </div>
-              </div>
+        {/* 数据表格 */}
+        <Card>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-gray-50">
+                    <TableHead className="w-12 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.size === courses.length && courses.length > 0}
+                        onChange={toggleSelectAll}
+                        className="w-4 h-4 cursor-pointer"
+                      />
+                    </TableHead>
+                    <TableHead className="w-12 text-center">序号</TableHead>
+                    <TableHead>课程名称</TableHead>
+                    <TableHead>地区</TableHead>
+                    <TableHead>开始日期</TableHead>
+                    <TableHead>结束日期</TableHead>
+                    <TableHead className="text-center">天数</TableHead>
+                    <TableHead className="text-right">价格</TableHead>
+                    <TableHead>讲师</TableHead>
+                    <TableHead>课程链接</TableHead>
+                    <TableHead className="text-center">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    <TableRow>
+                      <TableCell colSpan={11} className="text-center py-8">
+                        <Loader2 className="w-6 h-6 animate-spin mx-auto" />
+                      </TableCell>
+                    </TableRow>
+                  ) : courses.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={11} className="text-center py-8 text-gray-500">
+                        暂无课程数据
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    courses.map((course, index) => (
+                      <TableRow 
+                        key={course.id} 
+                        className={`hover:bg-gray-50 ${selectedIds.has(course.id) ? 'bg-green-50' : ''}`}
+                      >
+                        <TableCell className="text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(course.id)}
+                            onChange={() => toggleSelect(course.id)}
+                            className="w-4 h-4 cursor-pointer"
+                          />
+                        </TableCell>
+                        <TableCell className="text-center">{(page - 1) * pageSize + index + 1}</TableCell>
+                        <TableCell className="font-medium">
+                          <span className="text-orange-600">《</span>
+                          {course.course_name}
+                          <span className="text-orange-600">》</span>
+                        </TableCell>
+                        <TableCell>{course.region || '-'}</TableCell>
+                        <TableCell>{course.start_date || '-'}</TableCell>
+                        <TableCell>{course.end_date || '-'}</TableCell>
+                        <TableCell className="text-center">{course.days || '-'}</TableCell>
+                        <TableCell className="text-right text-red-600 font-medium">
+                          {course.price ? `¥${course.price}` : '-'}
+                        </TableCell>
+                        <TableCell>{course.instructor || '-'}</TableCell>
+                        <TableCell>
+                          {course.course_url ? (
+                            <a
+                              href={course.course_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-blue-600 hover:underline inline-flex items-center gap-1"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              链接
+                            </a>
+                          ) : (
+                            '-'
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Button
+                            variant="link"
+                            size="sm"
+                            onClick={() => handleEdit(course)}
+                            className="text-blue-600"
+                          >
+                            编辑
+                          </Button>
+                          <Button
+                            variant="link"
+                            size="sm"
+                            onClick={() => {
+                              setDeletingId(course.id);
+                              setDeleteDialogOpen(true);
+                            }}
+                            className="text-red-600"
+                          >
+                            删除
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>联系电话</Label>
-                  <Input
-                    value={editingCourse.contact_phone || ''}
-                    onChange={e => setEditingCourse({...editingCourse, contact_phone: e.target.value})}
-                    placeholder="400-xxx-xxx"
-                  />
-                </div>
-                <div>
-                  <Label>联系邮箱</Label>
-                  <Input
-                    value={editingCourse.contact_email || ''}
-                    onChange={e => setEditingCourse({...editingCourse, contact_email: e.target.value})}
-                    placeholder="xxx@example.com"
-                  />
-                </div>
-              </div>
+        {/* 分页 */}
+        <div className="flex items-center justify-between mt-4">
+          <div className="text-sm text-gray-600">
+            共 <span className="font-medium">{total}</span> 条数据
+          </div>
+          <div className="flex items-center gap-2">
+            <Select
+              value={pageSize.toString()}
+              onValueChange={(v) => {
+                setPageSize(parseInt(v));
+                setPage(1);
+              }}
+            >
+              <SelectTrigger className="w-24">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10条/页</SelectItem>
+                <SelectItem value="50">50条/页</SelectItem>
+                <SelectItem value="100">100条/页</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </Button>
+            <span className="px-2">
+              第 <span className="font-medium">{page}</span> / {totalPages} 页
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+            >
+              <ChevronRight className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
 
-              <div className="flex gap-4">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editingCourse.is_published || false}
-                    onChange={e => setEditingCourse({...editingCourse, is_published: e.target.checked})}
-                    className="w-4 h-4"
-                  />
-                  <span>发布课程</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editingCourse.is_featured || false}
-                    onChange={e => setEditingCourse({...editingCourse, is_featured: e.target.checked})}
-                    className="w-4 h-4"
-                  />
-                  <span>设为精选</span>
-                </label>
-              </div>
-            </TabsContent>
-          </Tabs>
-
+      {/* 编辑弹窗 */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>编辑课程</DialogTitle>
+            <DialogDescription>修改课程信息</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-4">
+            <div className="col-span-2">
+              <label className="text-sm font-medium">课程名称 *</label>
+              <Input
+                value={formData.course_name || ''}
+                onChange={(e) => setFormData({ ...formData, course_name: e.target.value })}
+                placeholder="请输入课程名称"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">地区</label>
+              <Input
+                value={formData.region || ''}
+                onChange={(e) => setFormData({ ...formData, region: e.target.value })}
+                placeholder="如：上海"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">讲师</label>
+              <Input
+                value={formData.instructor || ''}
+                onChange={(e) => setFormData({ ...formData, instructor: e.target.value })}
+                placeholder="讲师名称"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">开始日期</label>
+              <Input
+                type="date"
+                value={formData.start_date || ''}
+                onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">结束日期</label>
+              <Input
+                type="date"
+                value={formData.end_date || ''}
+                onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">天数</label>
+              <Input
+                type="number"
+                value={formData.days || ''}
+                onChange={(e) => setFormData({ ...formData, days: parseInt(e.target.value) || undefined })}
+                placeholder="天数"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">价格</label>
+              <Input
+                type="number"
+                value={formData.price || ''}
+                onChange={(e) => setFormData({ ...formData, price: parseInt(e.target.value) || undefined })}
+                placeholder="价格"
+                className="mt-1"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="text-sm font-medium">课程链接</label>
+              <Input
+                value={formData.course_url || ''}
+                onChange={(e) => setFormData({ ...formData, course_url: e.target.value })}
+                placeholder="https://..."
+                className="mt-1"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="text-sm font-medium">课程说明</label>
+              <textarea
+                value={formData.course_description || ''}
+                onChange={(e) => setFormData({ ...formData, course_description: e.target.value })}
+                placeholder="课程简介..."
+                className="mt-1 w-full p-2 border rounded-md min-h-[80px]"
+              />
+            </div>
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            <Button onClick={handleSaveEdit} disabled={saving} className="bg-green-600 hover:bg-green-700">
+              {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
               保存
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* 导入课程对话框 */}
-      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
-        <DialogContent>
+      {/* 新增弹窗 */}
+      <Dialog open={addDialogOpen} onOpenChange={setAddDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>新增课程</DialogTitle>
+            <DialogDescription>添加新的培训课程</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-4">
+            <div className="col-span-2">
+              <label className="text-sm font-medium">课程名称 *</label>
+              <Input
+                value={newCourse.course_name || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, course_name: e.target.value })}
+                placeholder="请输入课程名称"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">地区</label>
+              <Input
+                value={newCourse.region || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, region: e.target.value })}
+                placeholder="如：上海"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">讲师</label>
+              <Input
+                value={newCourse.instructor || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, instructor: e.target.value })}
+                placeholder="讲师名称"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">开始日期</label>
+              <Input
+                type="date"
+                value={newCourse.start_date || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, start_date: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">结束日期</label>
+              <Input
+                type="date"
+                value={newCourse.end_date || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, end_date: e.target.value })}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">天数</label>
+              <Input
+                type="number"
+                value={newCourse.days || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, days: parseInt(e.target.value) || undefined })}
+                placeholder="天数"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">价格</label>
+              <Input
+                type="number"
+                value={newCourse.price || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, price: parseInt(e.target.value) || undefined })}
+                placeholder="价格"
+                className="mt-1"
+              />
+            </div>
+            <div className="col-span-2">
+              <label className="text-sm font-medium">课程链接</label>
+              <Input
+                value={newCourse.course_url || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, course_url: e.target.value })}
+                placeholder="https://..."
+                className="mt-1"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleAdd} disabled={saving} className="bg-green-600 hover:bg-green-700">
+              {saving ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : null}
+              添加
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 导入弹窗 */}
+      <Dialog open={importDialogOpen} onOpenChange={handleCloseImportDialog}>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>导入课程</DialogTitle>
+            <DialogDescription>
+              上传 Excel 批量导入，或上传 Word/PDF 自动解析课程内容。
+            </DialogDescription>
           </DialogHeader>
-          
-          <div className="space-y-4">
-            <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center">
-              <FileUp className="w-12 h-12 mx-auto text-gray-400 mb-4" />
-              <p className="text-gray-600 mb-4">
-                支持 Word (.docx) 或 PDF (.pdf) 文件
-              </p>
+          <div className="py-4 space-y-4">
+            {/* 文件选择 */}
+            <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-green-500 transition-colors">
               <input
+                ref={fileInputRef}
                 type="file"
-                id="course-file"
-                accept=".docx,.pdf"
-                onChange={e => setSelectedFile(e.target.files?.[0] || null)}
+                accept=".xlsx,.xls,.csv,.docx,.doc,.pdf"
+                onChange={handleFileChange}
                 className="hidden"
+                id="import-file-input"
               />
-              <Button variant="outline" onClick={() => document.getElementById('course-file')?.click()}>
-                <Upload className="w-4 h-4 mr-2" />
-                选择文件
-              </Button>
-              {selectedFile && (
-                <p className="mt-2 text-sm text-gray-600">
-                  已选择: {selectedFile.name}
-                </p>
-              )}
+              <label htmlFor="import-file-input" className="cursor-pointer">
+                <FileSpreadsheet className="w-12 h-12 mx-auto text-gray-400 mb-2" />
+                {importFile ? (
+                  <div className="text-green-600 font-medium">{importFile.name}</div>
+                ) : (
+                  <div className="text-gray-500">
+                    <span className="text-green-600 hover:underline">点击选择文件</span>
+                    <br />
+                    <span className="text-sm">或将文件拖拽到此处</span>
+                  </div>
+                )}
+              </label>
             </div>
 
+            {/* 文件格式说明 */}
+            <div className="bg-gray-50 rounded-lg p-4 text-sm">
+              <div className="flex items-center justify-between mb-2">
+                <div className="font-medium text-gray-700">支持的文件格式：</div>
+                <Button variant="outline" size="sm" onClick={downloadTemplate}>
+                  <FileDown className="w-4 h-4 mr-1" />
+                  下载模板
+                </Button>
+              </div>
+              <ul className="text-gray-600 space-y-1">
+                <li>• Excel 文件 (.xlsx, .xls, .csv) - 批量导入课程</li>
+                <li>• Word 文件 (.docx, .doc) - 从课程纲要文档导入</li>
+                <li>• PDF 文件 (.pdf) - 从课程纲要文档导入</li>
+              </ul>
+              <div className="font-medium text-gray-700 mt-3 mb-2">Excel 文件应包含以下列：</div>
+              <ul className="text-gray-600 space-y-1">
+                <li>• 课程名称、地区、开课月份、开课日期、天数、价格、讲师</li>
+              </ul>
+              <div className="font-medium text-gray-700 mt-3 mb-2">Word/PDF 文件应包含：</div>
+              <ul className="text-gray-600 space-y-1">
+                <li>• 课程名称、培训收益、培训对象、课程大纲、讲师介绍</li>
+                <li>• 上传后会自动解析内容，可手动调整</li>
+              </ul>
+            </div>
+
+            {/* 导入结果 */}
             {importResult && (
-              <div className={`p-4 rounded-lg ${importResult.success ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
-                {importResult.success ? (
-                  <>
-                    <p className="font-medium">导入成功！</p>
-                    <p className="text-sm mt-1">课程 "{importResult.course.course_name}" 已导入</p>
-                  </>
+              <div className={`rounded-lg p-4 ${importResult.imported > 0 ? 'bg-green-50' : 'bg-red-50'}`}>
+                {importResult.imported > 0 ? (
+                  <div className="flex items-start gap-3">
+                    <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-medium text-green-800">
+                        成功导入 {importResult.imported} 条课程数据
+                      </div>
+                      {importResult.skipped > 0 && (
+                        <div className="text-sm text-green-700 mt-1">
+                          跳过 {importResult.skipped} 条重复数据
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 ) : (
-                  <>
-                    <p className="font-medium">导入失败</p>
-                    <p className="text-sm mt-1">{importResult.error}</p>
-                  </>
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-medium text-red-800">导入失败</div>
+                      <div className="text-sm text-red-700 mt-1">
+                        {importResult.errors[0] || '请检查文件格式是否正确'}
+                      </div>
+                    </div>
+                  </div>
                 )}
               </div>
             )}
-
-            <div className="text-sm text-gray-500">
-              <p className="font-medium mb-2">导入说明：</p>
-              <ul className="list-disc list-inside space-y-1">
-                <li>Word 文件建议包含：课程名称、培训收益、培训对象、课程大纲、讲师介绍</li>
-                <li>PDF 文件同上</li>
-                <li>导入后会自动解析内容，您可以在表单中调整</li>
-              </ul>
-            </div>
           </div>
-
           <DialogFooter>
-            <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
-              关闭
+            <Button variant="outline" onClick={handleCloseImportDialog}>
+              {importResult && importResult.imported > 0 ? '完成' : '取消'}
             </Button>
-            <Button onClick={handleImport} disabled={!selectedFile || importing}>
-              {importing && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              开始导入
+            {(!importResult || importResult.imported === 0) && (
+              <Button
+                onClick={handleImport}
+                disabled={!importFile || importing}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                {importing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                    导入中...
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4 mr-1" />
+                    开始导入
+                  </>
+                )}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 导出选择对话框 */}
+      <Dialog open={exportDialogOpen} onOpenChange={setExportDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>导出课程</DialogTitle>
+            <DialogDescription>请选择导出方式</DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-3">
+            <label className="flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-50">
+              <input
+                type="radio"
+                name="exportMode"
+                checked={exportMode === 'all'}
+                onChange={() => setExportMode('all')}
+                className="w-4 h-4"
+              />
+              <div>
+                <div className="font-medium">导出全部课程</div>
+                <div className="text-sm text-gray-500">共 {total} 条课程数据</div>
+              </div>
+            </label>
+            <label className={`flex items-center gap-3 p-3 border rounded-lg cursor-pointer hover:bg-gray-50 ${selectedIds.size === 0 ? 'opacity-50' : ''}`}>
+              <input
+                type="radio"
+                name="exportMode"
+                checked={exportMode === 'selected'}
+                onChange={() => setExportMode('selected')}
+                disabled={selectedIds.size === 0}
+                className="w-4 h-4"
+              />
+              <div>
+                <div className="font-medium">导出已选择课程</div>
+                <div className="text-sm text-gray-500">已选择 {selectedIds.size} 条课程数据</div>
+              </div>
+            </label>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExportDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleExport} className="bg-green-600 hover:bg-green-700">
+              <Download className="w-4 h-4 mr-1" />
+              确认导出
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量删除确认 */}
+      <Dialog open={batchDeleteDialogOpen} onOpenChange={setBatchDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>确认批量删除</DialogTitle>
+            <DialogDescription>
+              确定要删除选中的 <span className="font-medium text-red-600">{selectedIds.size}</span> 门课程吗？此操作无法撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchDeleteDialogOpen(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleBatchDelete} disabled={batchDeleting}>
+              {batchDeleting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  删除中...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  确认删除
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 删除确认 */}
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>确认删除</DialogTitle>
+            <DialogDescription>确定要删除这门课程吗？此操作无法撤销。</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleDelete}>
+              删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 全部删除确认 */}
+      <Dialog open={deleteAllDialogOpen} onOpenChange={setDeleteAllDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-red-600">确认全部删除</DialogTitle>
+            <DialogDescription>
+              确定要删除全部 <span className="font-medium text-red-600">{total}</span> 门课程吗？
+              <br />
+              <span className="text-orange-500">此操作无法撤销，请谨慎操作！</span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteAllDialogOpen(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleDeleteAll} disabled={deleteAllLoading}>
+              {deleteAllLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  删除中...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  确认全部删除
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
