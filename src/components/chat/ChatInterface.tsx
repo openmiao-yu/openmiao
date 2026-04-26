@@ -283,7 +283,7 @@ export function ChatInterface() {
         {/* 消息区域 */}
         <div className="flex-1 overflow-hidden">
           <ScrollArea className="h-full p-4">
-            <div className="max-w-3xl mx-auto space-y-4">
+            <div className="max-w-3xl mx-auto space-y-2">
               {messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-96 text-gray-500">
                   <Bot className="w-16 h-16 mb-4 text-gray-300" />
@@ -309,12 +309,12 @@ export function ChatInterface() {
                     </Avatar>
                     <div className="flex flex-col max-w-[70%]">
                       <Card className={cn(
-                        "relative",
-                        msg.role === 'user' && "bg-blue-500 text-white border-blue-500"
+                        "relative rounded-xl",
+                        msg.role === 'user' ? "bg-blue-500 text-white border-blue-500" : "bg-white border-gray-200"
                       )}>
-                        <CardContent className="p-3">
+                        <CardContent className="px-3 py-2">
                           {msg.role === 'assistant' && msg.content ? (
-                            <div className="prose prose-sm max-w-none [&_strong]:font-bold [&_em]:italic [&_u]:underline">
+                            <div className="prose prose-sm max-w-none [&_strong]:font-bold [&_em]:italic [&_u]:underline [&_h1]:text-base [&_h2]:text-base [&_h3]:text-base [&_h1]:mt-2 [&_h2]:mt-2 [&_h3]:mt-2 [&_h1]:mb-1 [&_h2]:mb-1 [&_h3]:mb-1">
                               <MarkdownPreview content={msg.content} />
                             </div>
                           ) : (
