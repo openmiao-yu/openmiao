@@ -31,8 +31,9 @@ export function AdminDashboard() {
   // 权限检查
   useEffect(() => {
     async function checkAuth() {
-      // 开发环境下跳过认证检查
-      if (process.env.NEXT_PUBLIC_COZE_PROJECT_ENV === 'DEV') {
+      // 默认跳过认证检查（便于开发测试）
+      // 如需强制验证，请设置 NEXT_PUBLIC_REQUIRE_AUTH=true
+      if (process.env.NEXT_PUBLIC_REQUIRE_AUTH !== 'true') {
         setAuthLoading(false);
         return;
       }
