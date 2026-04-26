@@ -52,7 +52,6 @@ export default function TrainingCoursesPage() {
       const params = new URLSearchParams({
         page: page.toString(),
         pageSize: pageSize.toString(),
-        excludePast: 'true', // 过滤已过期课程
       });
       
       if (courseName) params.append('courseName', courseName);

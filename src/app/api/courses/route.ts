@@ -63,10 +63,10 @@ export async function GET(request: NextRequest) {
       query = query.lte('start_date', startDateTo);
     }
     
-    // 过滤已过期的课程（开课日期 > 今天）
+    // 过滤已过期的课程（开课日期 >= 今天）
     if (excludePast) {
       const today = new Date().toISOString().split('T')[0];
-      query = query.gt('start_date', today);
+      query = query.gte('start_date', today);
     }
 
     // 添加排序 - 按开课日期升序
