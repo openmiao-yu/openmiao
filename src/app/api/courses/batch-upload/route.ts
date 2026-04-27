@@ -148,7 +148,7 @@ export async function POST(request: NextRequest) {
       
       // 将这个新附件ID记录到已有附件映射中，供后续关联使用
       for (const code of codesNeedingAttachment) {
-        existingAttachments[code] = attachmentId;
+        existingAttachments[code] = attachmentId!;
       }
     }
     
