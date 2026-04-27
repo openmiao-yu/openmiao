@@ -426,40 +426,6 @@ export function ChatInterface() {
               </CardContent>
             </Card>
           </div>
-
-          {/* 用户信息和会员管理 - 与聊天窗口底部对齐 */}
-          {!mounted ? (
-            <div className="max-w-3xl mx-auto mt-4">
-              <div className="animate-pulse flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-gray-200" />
-                <div className="flex-1">
-                  <div className="h-4 bg-gray-200 rounded w-20 mb-1" />
-                  <div className="h-3 bg-gray-200 rounded w-12" />
-                </div>
-                <div className="h-8 w-32 bg-gray-200 rounded" />
-              </div>
-            </div>
-          ) : (
-            <div className="max-w-3xl mx-auto mt-4">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-cyan-400 to-teal-500 flex items-center justify-center text-white font-bold text-sm">
-                  {user?.nickname?.charAt(0) || user?.email?.charAt(0) || 'N'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-700 truncate">
-                    {user?.nickname || user?.email || '用户'}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    {user?.member_type === 'vip' ? 'VIP会员' : user?.member_type === 'basic' ? '基础会员' : '免费用户'}
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => window.location.href = '/profile'}>
-                  <User className="w-4 h-4 mr-2" />
-                  用户会员管理
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>
