@@ -80,6 +80,8 @@ export default function KnowledgeBaseAdmin() {
   const [editDocDialog, setEditDocDialog] = useState(false);
   const [deleteDialog, setDeleteDialog] = useState(false);
   const [batchDeleteDialog, setBatchDeleteDialog] = useState(false);
+  const [batchCategoryDialog, setBatchCategoryDialog] = useState(false);
+  const [batchCategoryValue, setBatchCategoryValue] = useState('');
   const [categoryDialog, setCategoryDialog] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -261,6 +263,37 @@ export default function KnowledgeBaseAdmin() {
       }
     } catch (err) {
       alert('删除失败');
+    }
+  }
+
+  // 批量修改分类
+  async function handleBatchCategory() {
+    if (selectedIds.size === 0) return;
+    if (!batchCategoryValue) {
+      alert('请选择目标分类');
+      return;
+    }
+    try {
+      const res = await fetch('/api/documents/batch-category', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          ids: Array.from(selectedIds),
+          category: batchCategoryValue === '未分类' ? '' : batchCategoryValue 
+        }),
+      });
+      const result = await res.json();
+      if (result.success) {
+        setBatchCategoryDialog(false);
+        setBatchCategoryValue('');
+        setSelectedIds(new Set());
+        loadDocuments();
+        toast({ title: '修改成功', description: `已将 ${selectedCount} 篇知识移动到"${batchCategoryValue}"分类` });
+      } else {
+        alert('修改失败');
+      }
+    } catch (err) {
+      alert('修改失败');
     }
   }
 
@@ -520,6 +553,7 @@ export default function KnowledgeBaseAdmin() {
               <>
                 <Button size="sm" variant="outline" onClick={() => handleBatchToggle(true)}>启用</Button>
                 <Button size="sm" variant="outline" onClick={() => handleBatchToggle(false)}>停用</Button>
+                <Button size="sm" variant="outline" onClick={() => setBatchCategoryDialog(true)}>修改分类</Button>
                 <Button size="sm" variant="outline" onClick={handleExport}>导出</Button>
                 <Button size="sm" variant="destructive" onClick={() => setBatchDeleteDialog(true)}>
                   删除 ({selectedCount})
@@ -843,6 +877,34 @@ export default function KnowledgeBaseAdmin() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setBatchDeleteDialog(false)}>取消</Button>
             <Button variant="destructive" onClick={handleBatchDelete}>确认删除</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量修改分类弹窗 */}
+      <Dialog open={batchCategoryDialog} onOpenChange={setBatchCategoryDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>批量修改分类</DialogTitle>
+            <DialogDescription>将选中的 {selectedCount} 篇知识移动到指定分类</DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <label className="text-sm font-medium mb-2 block">选择目标分类</label>
+            <Select value={batchCategoryValue} onValueChange={setBatchCategoryValue}>
+              <SelectTrigger>
+                <SelectValue placeholder="请选择分类" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="未分类">未分类</SelectItem>
+                {categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.name}>{cat.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setBatchCategoryDialog(false); setBatchCategoryValue(''); }}>取消</Button>
+            <Button className="bg-orange-500 hover:bg-orange-600" onClick={handleBatchCategory}>确认修改</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
