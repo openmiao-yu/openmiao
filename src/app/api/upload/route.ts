@@ -132,6 +132,24 @@ async function parseExcel(buffer: Buffer): Promise<string> {
           const csvData = data.map((row) => 
             row.map((cell: any) => {
               if (cell === null || cell === undefined) return '';
+              
+              // 处理日期对象
+              if (cell instanceof Date) {
+                const year = cell.getFullYear();
+                const month = String(cell.getMonth() + 1).padStart(2, '0');
+                const day = String(cell.getDate()).padStart(2, '0');
+                return `${year}/${month}/${day}`;
+              }
+              
+              // 处理数字类型日期（Excel 日期序列号）
+              if (typeof cell === 'number' && cell > 25569 && cell < 50000) {
+                const date = new Date((cell - 25569) * 86400 * 1000);
+                const year = date.getUTCFullYear();
+                const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(date.getUTCDate()).padStart(2, '0');
+                return `${year}/${month}/${day}`;
+              }
+              
               const cellStr = String(cell);
               // 如果单元格包含逗号、引号或换行，需要用引号包裹
               if (cellStr.includes(',') || cellStr.includes('"') || cellStr.includes('\n')) {
