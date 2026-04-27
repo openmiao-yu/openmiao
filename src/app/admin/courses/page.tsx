@@ -51,6 +51,7 @@ import {
   CheckSquare,
   FileText,
   FileCheck,
+  Link as LinkIcon,
 } from 'lucide-react';
 
 interface Course {
@@ -129,6 +130,11 @@ export default function CoursesAdminPage() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [batchLinkDialogOpen, setBatchLinkDialogOpen] = useState(false);
+  const [batchLinkAction, setBatchLinkAction] = useState<'replace' | 'prefix' | 'suffix'>('replace');
+  const [batchLinkValue, setBatchLinkValue] = useState('');
+  const [batchLinkUrlParam, setBatchLinkUrlParam] = useState('');
+  const [batchLinkLoading, setBatchLinkLoading] = useState(false);
 
   // 全部删除
   const [deleteAllDialogOpen, setDeleteAllDialogOpen] = useState(false);
@@ -190,6 +196,50 @@ export default function CoursesAdminPage() {
       alert('批量删除失败');
     } finally {
       setBatchDeleting(false);
+    }
+  };
+
+  // 批量修改课程链接
+  const handleBatchUpdateLinks = async () => {
+    if (selectedIds.size === 0) return;
+    
+    setBatchLinkLoading(true);
+    try {
+      const ids = Array.from(selectedIds);
+      let newLink = '';
+      
+      if (batchLinkAction === 'replace') {
+        newLink = batchLinkValue;
+      } else if (batchLinkAction === 'prefix') {
+        newLink = batchLinkUrlParam + batchLinkValue;
+      } else if (batchLinkAction === 'suffix') {
+        newLink = batchLinkValue + batchLinkUrlParam;
+      }
+      
+      // 确保链接有协议
+      if (newLink && !newLink.match(/^https?:\/\//)) {
+        newLink = 'https://' + newLink;
+      }
+      
+      const res = await fetch('/api/courses/batch-links', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids, course_url: newLink }),
+      });
+      
+      if (res.ok) {
+        setSelectedIds(new Set());
+        setBatchLinkDialogOpen(false);
+        setBatchLinkValue('');
+        setBatchLinkUrlParam('');
+        fetchCourses();
+      } else {
+        alert('批量修改失败');
+      }
+    } catch (error) {
+      alert('批量修改失败');
+    } finally {
+      setBatchLinkLoading(false);
     }
   };
 
@@ -648,6 +698,14 @@ export default function CoursesAdminPage() {
               <span className="text-sm text-gray-600">
                 已选择 <span className="font-medium text-green-600">{selectedIds.size}</span> 项
               </span>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setBatchLinkDialogOpen(true)}
+              >
+                <Link className="w-4 h-4 mr-1" />
+                修改课程链接
+              </Button>
               <Button
                 variant="destructive"
                 size="sm"
@@ -1346,6 +1404,112 @@ export default function CoursesAdminPage() {
                 <>
                   <Trash2 className="w-4 h-4 mr-1" />
                   确认删除
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量修改课程链接 */}
+      <Dialog open={batchLinkDialogOpen} onOpenChange={setBatchLinkDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批量修改课程链接</DialogTitle>
+            <DialogDescription>
+              将修改选中的 <span className="font-medium text-green-600">{selectedIds.size}</span> 门课程的链接
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <label className="text-sm font-medium mb-2 block">修改方式</label>
+              <div className="flex gap-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="linkAction"
+                    value="replace"
+                    checked={batchLinkAction === 'replace'}
+                    onChange={() => setBatchLinkAction('replace')}
+                    className="w-4 h-4"
+                  />
+                  <span className="text-sm">替换链接</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="linkAction"
+                    value="prefix"
+                    checked={batchLinkAction === 'prefix'}
+                    onChange={() => setBatchLinkAction('prefix')}
+                    className="w-4 h-4"
+                  />
+                  <span className="text-sm">添加前缀</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="linkAction"
+                    value="suffix"
+                    checked={batchLinkAction === 'suffix'}
+                    onChange={() => setBatchLinkAction('suffix')}
+                    className="w-4 h-4"
+                  />
+                  <span className="text-sm">添加后缀</span>
+                </label>
+              </div>
+            </div>
+            {batchLinkAction === 'replace' ? (
+              <div>
+                <label className="text-sm font-medium mb-2 block">新链接</label>
+                <Input
+                  placeholder="https://example.com/course"
+                  value={batchLinkValue}
+                  onChange={(e) => setBatchLinkValue(e.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium mb-2 block">
+                    {batchLinkAction === 'prefix' ? '前缀' : '后缀'}
+                  </label>
+                  <Input
+                    placeholder={batchLinkAction === 'prefix' ? 'https://' : '.html'}
+                    value={batchLinkUrlParam}
+                    onChange={(e) => setBatchLinkUrlParam(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-2 block">主体部分</label>
+                  <Input
+                    placeholder="example.com/course"
+                    value={batchLinkValue}
+                    onChange={(e) => setBatchLinkValue(e.target.value)}
+                  />
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-gray-500">
+              示例：{batchLinkAction === 'replace' && '输入完整的新链接'}
+              {batchLinkAction === 'prefix' && '"https://" + "example.com/course" → https://example.com/course'}
+              {batchLinkAction === 'suffix' && '"example.com/course" + ".html" → example.com/course.html'}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchLinkDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleBatchUpdateLinks} disabled={batchLinkLoading || !batchLinkValue}>
+              {batchLinkLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  修改中...
+                </>
+              ) : (
+                <>
+                  <Link className="w-4 h-4 mr-1" />
+                  确认修改
                 </>
               )}
             </Button>
