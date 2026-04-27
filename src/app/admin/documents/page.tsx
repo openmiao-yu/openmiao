@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { SimpleKnowledgeBaseAdmin } from '@/components/admin/SimpleKnowledgeBaseAdmin';
+import KnowledgeBaseAdmin from '@/components/admin/KnowledgeBaseAdmin';
 
 export const metadata: Metadata = {
   title: '知识库管理 - 管理后台',
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function DocumentsAdminPage() {
-  return <SimpleKnowledgeBaseAdmin />;
+  return <KnowledgeBaseAdmin />;
 }
