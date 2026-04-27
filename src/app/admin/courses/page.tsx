@@ -1114,15 +1114,6 @@ export default function CoursesAdminPage() {
                 )}
               </div>
             </div>
-            <div className="col-span-2">
-              <label className="text-sm font-medium">课程说明</label>
-              <textarea
-                value={formData.course_description || ''}
-                onChange={(e) => setFormData({ ...formData, course_description: e.target.value })}
-                placeholder="课程简介..."
-                className="mt-1 w-full p-2 border rounded-md min-h-[80px]"
-              />
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
