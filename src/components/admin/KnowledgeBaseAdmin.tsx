@@ -419,6 +419,22 @@ export default function KnowledgeBaseAdmin() {
     ));
   }
 
+  // 渲染分类选择器（支持2层）
+  function renderCategoryOptions(cats: Category[], level = 0, path = ''): React.ReactNode {
+    return cats.map(cat => {
+      const currentPath = path ? `${path} > ${cat.name}` : cat.name;
+      const canAddChild = level < 2; // 最多2层
+      return (
+        <div key={cat.id}>
+          <div className="flex items-center gap-2">
+            <SelectItem value={cat.name}>{currentPath}</SelectItem>
+          </div>
+          {cat.children && cat.children.length > 0 && renderCategoryOptions(cat.children, level + 1, cat.name)}
+        </div>
+      );
+    });
+  }
+
   return (
     <div className="flex h-screen bg-gray-100">
       {/* 左侧分类栏 */}
@@ -680,12 +696,18 @@ export default function KnowledgeBaseAdmin() {
             </div>
             <div>
               <label className="text-sm font-medium">分类</label>
-              <Input
-                value={newForm.category}
-                onChange={(e) => setNewForm({ ...newForm, category: e.target.value })}
-                placeholder="请输入分类名称"
-                className="mt-1"
-              />
+              <Select 
+                value={newForm.category || '未分类'} 
+                onValueChange={(value) => setNewForm({ ...newForm, category: value })}
+              >
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="请选择分类" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="未分类">未分类</SelectItem>
+                  {renderCategoryOptions(categories)}
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <label className="text-sm font-medium">标签</label>
@@ -733,11 +755,19 @@ export default function KnowledgeBaseAdmin() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium">分类</label>
-                  <Input
-                    value={editForm.category}
-                    onChange={(e) => setEditForm({ ...editForm, category: e.target.value })}
-                    className="mt-1"
-                  />
+                  <Select 
+                    value={editForm.category} 
+                    onValueChange={(value) => setEditForm({ ...editForm, category: value })}
+                  >
+                    <SelectTrigger className="mt-1">
+                      <SelectValue placeholder="请选择分类" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="未分类">未分类</SelectItem>
+                      {renderCategoryOptions(categories)}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-gray-400 mt-1">提示：可在此更改知识所属分类</p>
                 </div>
                 <div>
                   <label className="text-sm font-medium">标签</label>
@@ -819,31 +849,44 @@ export default function KnowledgeBaseAdmin() {
 
       {/* 分类设置弹窗 */}
       <Dialog open={categoryDialog} onOpenChange={setCategoryDialog}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>分类设置</DialogTitle>
+            <DialogDescription>最多支持创建2层子分类。点击分类右侧的 + 按钮添加子分类。</DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <div className="flex gap-2 mb-4">
               <Input
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
-                placeholder="请输入新分类名称"
+                placeholder="输入新分类名称"
                 onKeyDown={(e) => e.key === 'Enter' && handleCreateCategory()}
               />
-              <Button onClick={handleCreateCategory} className="bg-orange-500 hover:bg-orange-600">添加</Button>
+              <Button onClick={handleCreateCategory} className="bg-orange-500 hover:bg-orange-600">添加一级分类</Button>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 max-h-80 overflow-y-auto">
               {categories.map(cat => (
-                <div key={cat.id} className="flex items-center justify-between p-2 bg-gray-50 rounded">
-                  <span>{cat.name}</span>
-                  <button
-                    onClick={() => handleDeleteCategory(cat.id)}
-                    className="text-gray-400 hover:text-red-500"
-                  >
-                    删除
-                  </button>
-                </div>
+                <CategoryItem 
+                  key={cat.id} 
+                  category={cat} 
+                  level={0}
+                  onDelete={handleDeleteCategory}
+                  onCreate={async (parentId, name) => {
+                    if (!name.trim()) return;
+                    try {
+                      const res = await fetch('/api/documents/categories', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name, parent_id: parentId }),
+                      });
+                      if (res.ok) {
+                        loadCategories();
+                      }
+                    } catch (err) {
+                      console.error('Create subcategory error:', err);
+                    }
+                  }}
+                />
               ))}
             </div>
           </div>
@@ -852,6 +895,95 @@ export default function KnowledgeBaseAdmin() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// 子分类组件
+function CategoryItem({ 
+  category, 
+  level, 
+  onDelete, 
+  onCreate 
+}: { 
+  category: Category; 
+  level: number; 
+  onDelete: (id: number) => void; 
+  onCreate: (parentId: number, name: string) => void;
+}) {
+  const [showInput, setShowInput] = useState(false);
+  const [subName, setSubName] = useState('');
+  const [expanded, setExpanded] = useState(true);
+  const canAddChild = level < 2; // 最多2层
+
+  const handleAddSub = () => {
+    if (subName.trim()) {
+      onCreate(category.id, subName.trim());
+      setSubName('');
+      setShowInput(false);
+    }
+  };
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 p-2 bg-gray-50 rounded">
+        {category.children && category.children.length > 0 && (
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="text-gray-400 hover:text-gray-600 w-5"
+          >
+            {expanded ? '▼' : '▶'}
+          </button>
+        )}
+        {level > 0 && <span className="text-gray-300">├─</span>}
+        <span className="flex-1 truncate">{category.name}</span>
+        {canAddChild && (
+          <button
+            onClick={() => setShowInput(!showInput)}
+            className="text-gray-400 hover:text-orange-500 px-2"
+            title="添加子分类"
+          >
+            +
+          </button>
+        )}
+        <button
+          onClick={() => onDelete(category.id)}
+          className="text-gray-400 hover:text-red-500 px-2"
+          title="删除分类"
+        >
+          ×
+        </button>
+      </div>
+      
+      {/* 添加子分类输入框 */}
+      {showInput && canAddChild && (
+        <div className="flex gap-2 ml-8 mt-1 mb-1">
+          <Input
+            value={subName}
+            onChange={(e) => setSubName(e.target.value)}
+            placeholder={`添加子分类到 "${category.name}"`}
+            onKeyDown={(e) => e.key === 'Enter' && handleAddSub()}
+            className="text-sm"
+          />
+          <Button size="sm" onClick={handleAddSub}>添加</Button>
+          <Button size="sm" variant="outline" onClick={() => { setShowInput(false); setSubName(''); }}>取消</Button>
+        </div>
+      )}
+      
+      {/* 子分类列表 */}
+      {expanded && category.children && category.children.length > 0 && (
+        <div className="ml-4">
+          {category.children.map(child => (
+            <CategoryItem 
+              key={child.id} 
+              category={child} 
+              level={level + 1}
+              onDelete={onDelete}
+              onCreate={onCreate}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
