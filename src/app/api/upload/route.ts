@@ -24,6 +24,12 @@ const EXT_TO_INFO: Record<string, { mime: string; parser: string }> = {
   '.xls': { mime: 'application/vnd.ms-excel', parser: 'xls' },
   '.csv': { mime: 'text/csv', parser: 'csv' },
   '.txt': { mime: 'text/plain', parser: 'txt' },
+  // 图片格式
+  '.jpg': { mime: 'image/jpeg', parser: 'image' },
+  '.jpeg': { mime: 'image/jpeg', parser: 'image' },
+  '.png': { mime: 'image/png', parser: 'image' },
+  '.gif': { mime: 'image/gif', parser: 'image' },
+  '.webp': { mime: 'image/webp', parser: 'image' },
 };
 
 // 从文件名获取扩展名
@@ -198,7 +204,37 @@ async function processFile(file: File, defaultCategory: string, uploadType?: str
   const arrayBuffer = await file.arrayBuffer();
   const buffer = Buffer.from(arrayBuffer);
 
-  // 解析文件内容
+  // 生成文件标题
+  const docTitle = file.name.replace(/\.[^/.]+$/, '');
+
+  // 上传文件到对象存储
+  const fileKey = await storage.uploadFile({
+    fileContent: buffer,
+    fileName: `documents/${Date.now()}_${file.name}`,
+    contentType: fileInfo.mime,
+  });
+
+  // 生成签名 URL（有效期 30 天）
+  const fileUrl = await storage.generatePresignedUrl({
+    key: fileKey,
+    expireTime: 2592000,
+  });
+
+  // 对于图片附件，直接返回上传结果，不需要解析内容
+  if (fileInfo.parser === 'image') {
+    return {
+      id: null,
+      title: docTitle,
+      category: defaultCategory || '附件',
+      file_url: fileUrl,
+      original_filename: file.name,
+      file_type: 'image',
+      content_length: buffer.length,
+      is_attachment: true,
+    };
+  }
+
+  // 解析文件内容（非图片文件）
   let content = '';
   let htmlContent = ''; // 用于保留格式显示
   
@@ -230,22 +266,6 @@ async function processFile(file: File, defaultCategory: string, uploadType?: str
   if (!content.trim()) {
     throw new Error(`文件内容为空: ${file.name}`);
   }
-
-  // 生成文件标题
-  const docTitle = file.name.replace(/\.[^/.]+$/, '');
-
-  // 上传文件到对象存储
-  const fileKey = await storage.uploadFile({
-    fileContent: buffer,
-    fileName: `documents/${Date.now()}_${file.name}`,
-    contentType: fileInfo.mime,
-  });
-
-  // 生成签名 URL（有效期 30 天）
-  const fileUrl = await storage.generatePresignedUrl({
-    key: fileKey,
-    expireTime: 2592000,
-  });
 
   // 保存到数据库
   const { getSupabaseClient } = await import('@/storage/database/supabase-client');

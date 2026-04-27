@@ -943,7 +943,7 @@ export default function CoursesAdminPage() {
                       try {
                         const formDataUpload = new FormData();
                         formDataUpload.append('files', file);
-                        const res = await fetch('/api/upload', {
+                        const res = await fetch('/api/attachment', {
                           method: 'POST',
                           body: formDataUpload,
                         });
@@ -952,7 +952,7 @@ export default function CoursesAdminPage() {
                           setFormData({ ...formData, attachment_url: result.data[0].file_url });
                           alert('附件上传成功');
                         } else {
-                          alert('附件上传失败');
+                          alert(result.error || '附件上传失败');
                         }
                       } catch (err) {
                         alert('附件上传失败');
@@ -1103,7 +1103,7 @@ export default function CoursesAdminPage() {
                       try {
                         const formDataUpload = new FormData();
                         formDataUpload.append('files', file);
-                        const res = await fetch('/api/upload', {
+                        const res = await fetch('/api/attachment', {
                           method: 'POST',
                           body: formDataUpload,
                         });
@@ -1112,7 +1112,7 @@ export default function CoursesAdminPage() {
                           setNewCourse({ ...newCourse, attachment_url: result.data[0].file_url });
                           alert('附件上传成功');
                         } else {
-                          alert('附件上传失败');
+                          alert(result.error || '附件上传失败');
                         }
                       } catch (err) {
                         alert('附件上传失败');
