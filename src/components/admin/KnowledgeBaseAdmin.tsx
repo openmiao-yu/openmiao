@@ -552,7 +552,7 @@ export default function KnowledgeBaseAdmin() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        {doc.file_url && <span>{getFileIcon(doc.file_type)}</span>}
+                        {doc.file_url && <span>{getFileIcon(doc.file_type || '')}</span>}
                         <div className="title-wrapper" title={doc.title}>
                           <span className={`font-medium ${doc.is_top ? 'text-orange-600' : 'text-gray-900'}`}>
                             {doc.title}
