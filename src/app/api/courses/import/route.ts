@@ -103,6 +103,54 @@ function parseDays(daysStr: string): number | null {
   return match ? parseInt(match[1]) : null;
 }
 
+// 从课程名称中提取日期
+function extractDateFromCourseName(courseName: string, fallbackMonth?: string): { startDate: string | null; endDate: string | null } {
+  let startDate: string | null = null;
+  let endDate: string | null = null;
+  
+  // 尝试多种日期格式
+  // 格式: YYYY/M/D 或 YYYY/M/DD
+  const slashMatch = courseName.match(/\((\d{4})\/(\d{1,2})\/(\d{1,2})\)/);
+  if (slashMatch) {
+    const year = slashMatch[1];
+    const month = slashMatch[2].padStart(2, '0');
+    const day = slashMatch[3].padStart(2, '0');
+    startDate = `${year}-${month}-${day}`;
+    endDate = startDate;
+    return { startDate, endDate };
+  }
+  
+  // 格式: YYYY-M-D 或 YYYY-MM-DD
+  const dashMatch = courseName.match(/\((\d{4})-(\d{1,2})-(\d{1,2})\)/);
+  if (dashMatch) {
+    const year = dashMatch[1];
+    const month = dashMatch[2].padStart(2, '0');
+    const day = dashMatch[3].padStart(2, '0');
+    startDate = `${year}-${month}-${day}`;
+    endDate = startDate;
+    return { startDate, endDate };
+  }
+  
+  // 格式: YYYY年M月D日
+  const chineseMatch = courseName.match(/(\d{4})年(\d{1,2})月(\d{1,2})日/);
+  if (chineseMatch) {
+    const year = chineseMatch[1];
+    const month = chineseMatch[2].padStart(2, '0');
+    const day = chineseMatch[3].padStart(2, '0');
+    startDate = `${year}-${month}-${day}`;
+    endDate = startDate;
+    return { startDate, endDate };
+  }
+  
+  // 如果没找到日期但有月份，使用月份作为开始日期
+  if (fallbackMonth) {
+    startDate = `${new Date().getFullYear()}-${String(fallbackMonth).padStart(2, '0')}-01`;
+    endDate = startDate;
+  }
+  
+  return { startDate, endDate };
+}
+
 // 解析单行课程数据 - 支持新格式（开始日期、结束日期）和旧格式（开课月份、开课日期）
 function parseCourseLine(line: string, month: string): any | null {
   if (!line || line.trim() === '') return null;
@@ -166,6 +214,20 @@ function parseCourseLine(line: string, month: string): any | null {
     const day = parseInt(singleDayMatch[1]);
     startDate = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     endDate = startDate; // 单日课程，开始和结束日期相同
+  }
+  
+  // 如果日期列看起来像课程名称（包含汉字或太长），从课程名称中提取日期
+  if (!startDate && startDateCol && (startDateCol.length > 20 || /[\u4e00-\u9fa5]/.test(startDateCol))) {
+    const extracted = extractDateFromCourseName(courseName, month);
+    startDate = extracted.startDate;
+    endDate = extracted.endDate;
+  }
+  
+  // 如果仍然没有开始日期，尝试从课程名称提取
+  if (!startDate) {
+    const extracted = extractDateFromCourseName(courseName, month);
+    startDate = extracted.startDate;
+    endDate = extracted.endDate;
   }
   
   // 如果没有结束日期但有天数，根据天数计算（仅旧格式需要）
@@ -261,10 +323,12 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // 如果解析失败，记录错误
+      // 如果解析失败日期，尝试使用默认日期（不中断导入）
       if (!parsed.startDate) {
-        errors.push(`无法解析日期: ${parsed.course_name} (${parsed.date_str})`);
-        continue;
+        // 使用当前日期作为默认值，允许导入
+        parsed.startDate = new Date().toISOString().split('T')[0];
+        parsed.endDate = parsed.startDate;
+        console.log('[Course Import] Using default date for:', parsed.course_name);
       }
 
       // 检查是否已存在
