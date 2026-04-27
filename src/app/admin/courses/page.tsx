@@ -63,6 +63,7 @@ interface Course {
   price_unit?: string;
   course_url?: string;
   instructor?: string;
+  organizer?: string;
   attachment_url?: string;
   created_at?: string;
   updated_at?: string;
@@ -133,11 +134,11 @@ export default function CoursesAdminPage() {
 
   // 下载模板
   const downloadTemplate = () => {
-    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '讲师', '课程链接'];
+    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '讲师', '开课机构', '课程链接'];
     const exampleRows = [
-      ['非人力资源经理的人力资源管理', '南京', '2026-04-23', '2026-04-24', '2', '3800', '王可新', ''],
-      ['AI数字化转型实战训练营', '上海', '2026-05-15', '2026-05-16', '2', '4800', '讲师团', 'https://example.com/course1'],
-      ['MTP管理才能发展训练', '北京', '2026-06-10', '2026-06-12', '3', '5800', '钱庆涛', ''],
+      ['非人力资源经理的人力资源管理', '南京', '2026-04-23', '2026-04-24', '2', '3800', '王可新', '', ''],
+      ['AI数字化转型实战训练营', '上海', '2026-05-15', '2026-05-16', '2', '4800', '讲师团', '', 'https://example.com/course1'],
+      ['MTP管理才能发展训练', '北京', '2026-06-10', '2026-06-12', '3', '5800', '钱庆涛', '公开课', ''],
     ];
     const csv = [headers, ...exampleRows].map((r) => r.join(',')).join('\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
@@ -388,7 +389,7 @@ export default function CoursesAdminPage() {
       return;
     }
     
-    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '价格单位', '讲师', '课程链接'];
+    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '价格单位', '讲师', '开课机构', '课程链接'];
     const rows = exportCourses.map((c) => [
       c.course_name,
       c.region || '',
@@ -398,6 +399,7 @@ export default function CoursesAdminPage() {
       c.price || '',
       c.price_unit || '元',
       c.instructor || '',
+      c.organizer || '',
       c.course_url || '',
     ]);
     const csv = [headers, ...rows].map((r) => r.join(',')).join('\n');
@@ -599,10 +601,14 @@ export default function CoursesAdminPage() {
 
         {/* 操作按钮区 */}
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-          {/* 左侧：每页数量 + 新增、导入、导出、刷新、删除 */}
+          {/* 左侧：新增、每页数量、导入、导出 */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* 每页数量选择 */}
-            <div className="flex items-center gap-2 mr-4">
+            <Button onClick={() => setAddDialogOpen(true)} className="bg-green-600 hover:bg-green-700">
+              <Plus className="w-4 h-4 mr-1" />
+              新增
+            </Button>
+            {/* 每页数量选择 - 放在导入按钮前 */}
+            <div className="flex items-center gap-2">
               <span className="text-sm text-gray-600">每页:</span>
               <select
                 value={pageSize}
@@ -616,10 +622,6 @@ export default function CoursesAdminPage() {
                 <option value={50}>50条/页</option>
               </select>
             </div>
-            <Button onClick={() => setAddDialogOpen(true)} className="bg-green-600 hover:bg-green-700">
-              <Plus className="w-4 h-4 mr-1" />
-              新增
-            </Button>
             <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
               <Upload className="w-4 h-4 mr-1" />
               导入
@@ -681,6 +683,7 @@ export default function CoursesAdminPage() {
                     <TableHead className="text-center">天数</TableHead>
                     <TableHead className="text-right">价格</TableHead>
                     <TableHead>讲师</TableHead>
+                    <TableHead>开课机构</TableHead>
                     <TableHead>课程链接</TableHead>
                     <TableHead className="text-center">操作</TableHead>
                   </TableRow>
@@ -726,6 +729,7 @@ export default function CoursesAdminPage() {
                           {course.price ? `¥${course.price}` : '-'}
                         </TableCell>
                         <TableCell>{course.instructor || '-'}</TableCell>
+                        <TableCell>{course.organizer || '-'}</TableCell>
                         <TableCell>
                           {course.course_url ? (
                             <a
@@ -852,6 +856,15 @@ export default function CoursesAdminPage() {
               />
             </div>
             <div>
+              <label className="text-sm font-medium">开课机构</label>
+              <Input
+                value={formData.organizer || ''}
+                onChange={(e) => setFormData({ ...formData, organizer: e.target.value })}
+                placeholder="开课机构"
+                className="mt-1"
+              />
+            </div>
+            <div>
               <label className="text-sm font-medium">开始日期</label>
               <Input
                 type="date"
@@ -952,6 +965,15 @@ export default function CoursesAdminPage() {
                 value={newCourse.instructor || ''}
                 onChange={(e) => setNewCourse({ ...newCourse, instructor: e.target.value })}
                 placeholder="讲师名称"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">开课机构</label>
+              <Input
+                value={newCourse.organizer || ''}
+                onChange={(e) => setNewCourse({ ...newCourse, organizer: e.target.value })}
+                placeholder="开课机构"
                 className="mt-1"
               />
             </div>
@@ -1065,7 +1087,7 @@ export default function CoursesAdminPage() {
               </ul>
               <div className="font-medium text-gray-700 mt-3 mb-2">Excel 文件应包含以下列：</div>
               <ul className="text-gray-600 space-y-1">
-                <li>• 课程名称、地区、开始日期、结束日期、天数、价格、讲师、课程链接</li>
+                <li>• 课程名称、地区、开始日期、结束日期、天数、价格、讲师、开课机构、课程链接</li>
                 <li>• <span className="text-orange-600">推荐使用下载的模板文件</span></li>
                 <li>• 日期格式：YYYY-MM-DD，如 2026-06-11</li>
               </ul>

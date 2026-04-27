@@ -186,6 +186,8 @@ function parseCourseLine(line: string, month: string): any | null {
     days: days,
     price_str: parts[5]?.trim() || '',
     instructor: parts[6]?.trim() || '',
+    organizer: parts[7]?.trim() || '',
+    course_url: parts[8]?.trim() || '',
     month: month,
     startDate: startDate,
     endDate: endDate,
@@ -289,6 +291,8 @@ export async function POST(request: NextRequest) {
           price: parsePrice(parsed.price_str),
           price_unit: '元',
           instructor: parsed.instructor,
+          organizer: parsed.organizer || null,
+          course_url: parsed.course_url || null,
           original_filename: filename || '',
         });
 
