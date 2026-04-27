@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface Document {
   id: number;
@@ -45,6 +46,10 @@ export function SimpleKnowledgeBaseAdmin() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // 批量选择状态
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectAll, setSelectAll] = useState(false);
+
   // 上传相关状态
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -52,13 +57,11 @@ export function SimpleKnowledgeBaseAdmin() {
   const [uploadCategory, setUploadCategory] = useState('general');
   const [uploading, setUploading] = useState(false);
 
-  // 打开上传弹窗时重置状态
-  const openUploadDialog = () => {
-    setSelectedFile(null);
-    setUploadTitle('');
-    setUploadCategory('general');
-    setUploadDialogOpen(true);
-  };
+  // 批量操作弹窗
+  const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
+  const [batchDownloadDialogOpen, setBatchDownloadDialogOpen] = useState(false);
+  const [batchDownloadResult, setBatchDownloadResult] = useState<any>(null);
+  const [batchOperating, setBatchOperating] = useState(false);
 
   // 编辑相关状态
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -74,6 +77,14 @@ export function SimpleKnowledgeBaseAdmin() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
+  // 打开上传弹窗时重置状态
+  const openUploadDialog = () => {
+    setSelectedFile(null);
+    setUploadTitle('');
+    setUploadCategory('general');
+    setUploadDialogOpen(true);
+  };
+
   // 加载文档列表
   async function loadDocuments() {
     try {
@@ -82,6 +93,9 @@ export function SimpleKnowledgeBaseAdmin() {
       const data = await res.json();
       setDocuments(Array.isArray(data) ? data : (data.data || []));
       setError(null);
+      // 清空选择
+      setSelectedIds(new Set());
+      setSelectAll(false);
     } catch (err: any) {
       setError(err.message);
       console.error('Load error:', err);
@@ -94,7 +108,25 @@ export function SimpleKnowledgeBaseAdmin() {
     loadDocuments();
   }, []);
 
-  // 上传文件
+  // 监听全选状态
+  useEffect(() => {
+    if (selectAll) {
+      setSelectedIds(new Set(documents.map(doc => doc.id)));
+    }
+  }, [selectAll, documents]);
+
+  // 切换单个选择
+  const toggleSelect = (id: number) => {
+    const newSet = new Set(selectedIds);
+    if (newSet.has(id)) {
+      newSet.delete(id);
+    } else {
+      newSet.add(id);
+    }
+    setSelectedIds(newSet);
+  };
+
+  // 批量上传文件
   const handleUpload = async () => {
     if (!selectedFile) {
       alert('请选择要上传的文件');
@@ -104,7 +136,7 @@ export function SimpleKnowledgeBaseAdmin() {
     setUploading(true);
     try {
       const formData = new FormData();
-      formData.append('files', selectedFile); // 注意：后端期望的是 'files' 复数
+      formData.append('files', selectedFile);
       if (uploadTitle) formData.append('title', uploadTitle);
       if (uploadCategory) formData.append('category', uploadCategory);
 
@@ -215,7 +247,68 @@ export function SimpleKnowledgeBaseAdmin() {
     }
   };
 
-  // 下载文件
+  // 批量删除
+  const handleBatchDelete = async () => {
+    if (selectedIds.size === 0) {
+      alert('请选择要删除的文档');
+      return;
+    }
+
+    setBatchOperating(true);
+    try {
+      const res = await fetch('/api/documents/batch-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+
+      const result = await res.json();
+
+      if (result.success) {
+        alert(`成功删除 ${selectedIds.size} 篇文档`);
+        setBatchDeleteDialogOpen(false);
+        await loadDocuments();
+      } else {
+        alert(result.error || '删除失败');
+      }
+    } catch (err: any) {
+      alert(err.message || '删除失败');
+    } finally {
+      setBatchOperating(false);
+    }
+  };
+
+  // 批量下载
+  const handleBatchDownload = async () => {
+    if (selectedIds.size === 0) {
+      alert('请选择要下载的文档');
+      return;
+    }
+
+    setBatchOperating(true);
+    try {
+      const res = await fetch('/api/documents/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+
+      const result = await res.json();
+
+      if (result.success) {
+        setBatchDownloadResult(result.data);
+        setBatchDownloadDialogOpen(true);
+      } else {
+        alert(result.error || '查询失败');
+      }
+    } catch (err: any) {
+      alert(err.message || '查询失败');
+    } finally {
+      setBatchOperating(false);
+    }
+  };
+
+  // 下载单个文件
   const handleDownload = async (doc: Document) => {
     if (!doc.file_url) {
       alert('该文档没有可下载的文件');
@@ -223,15 +316,18 @@ export function SimpleKnowledgeBaseAdmin() {
     }
 
     try {
-      // 直接使用 window.open 下载签名 URL
-      // 签名 URL 本身带有下载指令，浏览器会自动下载
-      window.open(doc.file_url, '_blank');
+      // 通过服务端代理下载
+      const res = await fetch(`/api/documents/download?id=${doc.id}`);
+      if (res.ok) {
+        // 重定向到文件URL
+        window.open(doc.file_url, '_blank');
+      }
     } catch (err) {
       console.error('Download error:', err);
-      // 如果 window.open 失败，尝试 fetch 方式
+      // 备用方案：直接使用签名URL
       try {
-        const res = await fetch(doc.file_url);
-        const blob = await res.blob();
+        const downloadRes = await fetch(doc.file_url);
+        const blob = await downloadRes.blob();
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -241,7 +337,6 @@ export function SimpleKnowledgeBaseAdmin() {
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
       } catch (err2) {
-        console.error('Fallback download error:', err2);
         alert('下载失败，请尝试右键另存为');
       }
     }
@@ -271,6 +366,8 @@ export function SimpleKnowledgeBaseAdmin() {
     return acc;
   }, {} as Record<string, Document[]>);
 
+  const selectedCount = selectedIds.size;
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -280,31 +377,89 @@ export function SimpleKnowledgeBaseAdmin() {
             <div className="flex items-center gap-4">
               <span className="text-2xl">📚</span>
               <h1 className="text-xl font-semibold">知识库管理</h1>
+              {selectedCount > 0 && (
+                <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-sm font-medium">
+                  已选择 {selectedCount} 篇
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={openUploadDialog}
-              >
-                📤 上传文件
-              </Button>
-              <Button 
-                variant="default"
-                size="sm"
-                onClick={() => {
-                  setNewForm({ title: '', content: '', category: 'general' });
-                  setNewDialogOpen(true);
-                }}
-              >
-                ➕ 新建文档
-              </Button>
+              {selectedCount > 0 ? (
+                <>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={handleBatchDownload}
+                    disabled={batchOperating}
+                  >
+                    📥 批量下载 ({selectedCount})
+                  </Button>
+                  <Button 
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setBatchDeleteDialogOpen(true)}
+                  >
+                    🗑️ 批量删除 ({selectedCount})
+                  </Button>
+                  <Button 
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSelectedIds(new Set());
+                      setSelectAll(false);
+                    }}
+                  >
+                    取消选择
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={openUploadDialog}
+                  >
+                    📤 上传文件
+                  </Button>
+                  <Button 
+                    variant="default"
+                    size="sm"
+                    onClick={() => {
+                      setNewForm({ title: '', content: '', category: 'general' });
+                      setNewDialogOpen(true);
+                    }}
+                  >
+                    ➕ 新建文档
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* 批量操作提示 */}
+        {selectedCount > 0 && (
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Checkbox 
+                checked={selectAll}
+                onCheckedChange={(checked) => setSelectAll(checked as boolean)}
+              />
+              <span className="text-blue-700">已选择 {selectedCount} 篇文档</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={handleBatchDownload}>
+                📥 批量下载
+              </Button>
+              <Button size="sm" variant="destructive" onClick={() => setBatchDeleteDialogOpen(true)}>
+                🗑️ 批量删除
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* 加载状态 */}
         {loading && (
           <div className="text-center py-12">
@@ -336,38 +491,62 @@ export function SimpleKnowledgeBaseAdmin() {
               Object.entries(groupedDocs).map(([category, docs]) => (
                 <Card key={category} className="mb-6">
                   <CardContent className="p-0">
-                    <div className="bg-gray-50 px-4 py-3 border-b">
+                    <div className="bg-gray-50 px-4 py-3 border-b flex items-center justify-between">
                       <h2 className="font-medium text-gray-700">
                         📁 {category} ({docs.length} 篇)
                       </h2>
+                      {selectedCount === 0 && (
+                        <label className="flex items-center gap-2 text-sm text-gray-500 cursor-pointer">
+                          <Checkbox 
+                            checked={selectAll && docs.every(doc => selectedIds.has(doc.id))}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedIds(new Set([...selectedIds, ...docs.map(d => d.id)]));
+                              } else {
+                                const newSet = new Set(selectedIds);
+                                docs.forEach(d => newSet.delete(d.id));
+                                setSelectedIds(newSet);
+                              }
+                            }}
+                          />
+                          全选当前分类
+                        </label>
+                      )}
                     </div>
                     <div className="divide-y">
                       {docs.map((doc) => (
-                        <div key={doc.id} className="p-4 hover:bg-gray-50">
+                        <div key={doc.id} className={`p-4 hover:bg-gray-50 ${selectedIds.has(doc.id) ? 'bg-blue-50' : ''}`}>
                           <div className="flex items-start justify-between">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                {doc.file_url && (
-                                  <span className={`text-lg ${getFileTypeColor(doc.file_type || '')}`}>
-                                    {getFileIcon(doc.file_type || '')}
-                                  </span>
-                                )}
-                                <h3 className="font-medium text-gray-900 truncate">{doc.title}</h3>
-                                {doc.original_filename && (
-                                  <span className="text-xs text-gray-400 truncate max-w-[150px]">
-                                    ({doc.original_filename})
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-sm text-gray-500 line-clamp-2 mb-2">
-                                {doc.content?.slice(0, 200)}
-                                {doc.content?.length > 200 && '...'}
-                              </p>
-                              <div className="flex items-center gap-4 text-xs text-gray-400">
-                                <span>创建: {formatDateTime(doc.created_at)}</span>
-                                {doc.updated_at && doc.updated_at !== doc.created_at && (
-                                  <span>更新: {formatDateTime(doc.updated_at)}</span>
-                                )}
+                            <div className="flex items-start gap-3 flex-1 min-w-0">
+                              <Checkbox 
+                                checked={selectedIds.has(doc.id)}
+                                onCheckedChange={() => toggleSelect(doc.id)}
+                                className="mt-1"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1">
+                                  {doc.file_url && (
+                                    <span className={`text-lg ${getFileTypeColor(doc.file_type || '')}`}>
+                                      {getFileIcon(doc.file_type || '')}
+                                    </span>
+                                  )}
+                                  <h3 className="font-medium text-gray-900 truncate">{doc.title}</h3>
+                                  {doc.original_filename && (
+                                    <span className="text-xs text-gray-400 truncate max-w-[150px]">
+                                      ({doc.original_filename})
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-sm text-gray-500 line-clamp-2 mb-2">
+                                  {doc.content?.slice(0, 200)}
+                                  {doc.content?.length > 200 && '...'}
+                                </p>
+                                <div className="flex items-center gap-4 text-xs text-gray-400">
+                                  <span>创建: {formatDateTime(doc.created_at)}</span>
+                                  {doc.updated_at && doc.updated_at !== doc.created_at && (
+                                    <span>更新: {formatDateTime(doc.updated_at)}</span>
+                                  )}
+                                </div>
                               </div>
                             </div>
                             <div className="flex items-center gap-2 ml-4">
@@ -435,11 +614,10 @@ export function SimpleKnowledgeBaseAdmin() {
               </label>
               <input
                 type="file"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.jpg,.jpeg,.png,.gif"
                 onChange={(e) => {
                   const file = e.target.files?.[0] || null;
                   setSelectedFile(file);
-                  // 自动填充标题为文件名
                   if (file && !uploadTitle) {
                     setUploadTitle(file.name.replace(/\.[^/.]+$/, ''));
                   }
@@ -601,6 +779,85 @@ export function SimpleKnowledgeBaseAdmin() {
             </Button>
             <Button variant="destructive" onClick={handleDelete}>
               删除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量删除确认弹窗 */}
+      <Dialog open={batchDeleteDialogOpen} onOpenChange={setBatchDeleteDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>确认批量删除</DialogTitle>
+            <DialogDescription>
+              确定要删除选中的 {selectedCount} 篇文档吗？此操作无法撤销。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchDeleteDialogOpen(false)}>
+              取消
+            </Button>
+            <Button variant="destructive" onClick={handleBatchDelete} disabled={batchOperating}>
+              {batchOperating ? '删除中...' : `确认删除 ${selectedCount} 篇`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量下载弹窗 */}
+      <Dialog open={batchDownloadDialogOpen} onOpenChange={setBatchDownloadDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>批量下载</DialogTitle>
+          </DialogHeader>
+          <div className="py-4">
+            {batchDownloadResult && (
+              <>
+                <p className="text-gray-600 mb-4">{batchDownloadResult.message}</p>
+                
+                {batchDownloadResult.downloadable?.length > 0 && (
+                  <div className="space-y-2 mb-4">
+                    <h4 className="font-medium text-gray-700">可下载的附件 ({batchDownloadResult.downloadable.length} 个)：</h4>
+                    <div className="max-h-60 overflow-y-auto border rounded p-2 space-y-1">
+                      {batchDownloadResult.downloadable.map((doc: any) => (
+                        <div key={doc.id} className="flex items-center justify-between p-2 hover:bg-gray-50 rounded">
+                          <span className="text-sm truncate flex-1">{doc.original_filename || doc.title}</span>
+                          <Button 
+                            size="sm" 
+                            variant="ghost"
+                            onClick={() => {
+                              window.open(doc.file_url, '_blank');
+                            }}
+                          >
+                            📥 下载
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-2">
+                      提示：多个文件需要分别点击下载，浏览器会自动打开新标签页下载
+                    </p>
+                  </div>
+                )}
+
+                {batchDownloadResult.noAttachment?.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-medium text-gray-500">无附件的文档 ({batchDownloadResult.noAttachment.length} 个)：</h4>
+                    <div className="max-h-32 overflow-y-auto border rounded p-2 space-y-1 bg-gray-50">
+                      {batchDownloadResult.noAttachment.map((doc: any) => (
+                        <div key={doc.id} className="text-sm text-gray-400 truncate p-1">
+                          {doc.title}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setBatchDownloadDialogOpen(false)}>
+              关闭
             </Button>
           </DialogFooter>
         </DialogContent>
