@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -288,9 +289,9 @@ export default function KnowledgeBaseAdmin() {
         setBatchCategoryValue('');
         setSelectedIds(new Set());
         loadDocuments();
-        toast({ title: '修改成功', description: `已将 ${selectedCount} 篇知识移动到"${batchCategoryValue}"分类` });
+        toast.success(`修改成功：已将 ${selectedCount} 篇知识移动到"${batchCategoryValue}"分类`);
       } else {
-        alert('修改失败');
+        toast.error('修改失败');
       }
     } catch (err) {
       alert('修改失败');

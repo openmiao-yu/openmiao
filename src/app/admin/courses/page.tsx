@@ -703,7 +703,7 @@ export default function CoursesAdminPage() {
                 size="sm"
                 onClick={() => setBatchLinkDialogOpen(true)}
               >
-                <Link className="w-4 h-4 mr-1" />
+                <ExternalLink className="w-4 h-4 mr-1" />
                 修改课程链接
               </Button>
               <Button
@@ -1508,7 +1508,7 @@ export default function CoursesAdminPage() {
                 </>
               ) : (
                 <>
-                  <Link className="w-4 h-4 mr-1" />
+                  <ExternalLink className="w-4 h-4 mr-1" />
                   确认修改
                 </>
               )}
