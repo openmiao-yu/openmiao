@@ -167,6 +167,33 @@ export default function KnowledgeBaseAdmin() {
     setSelectAll(!selectAll);
   }
 
+  // 下载文件（强制下载）
+  async function handleDownload(doc: Document) {
+    if (!doc.file_url) {
+      alert('该文档没有可下载的文件');
+      return;
+    }
+
+    try {
+      const response = await fetch(doc.file_url);
+      if (!response.ok) throw new Error('下载失败');
+      
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = doc.original_filename || doc.title || 'download';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('Download error:', err);
+      // 备用方案：直接打开链接
+      window.open(doc.file_url, '_blank');
+    }
+  }
+
   // 新建文档
   async function handleCreate() {
     if (!newForm.title.trim()) {
@@ -559,7 +586,7 @@ export default function KnowledgeBaseAdmin() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            onClick={() => window.open(doc.file_url, '_blank')}
+                            onClick={() => handleDownload(doc)}
                           >
                             下载
                           </Button>
