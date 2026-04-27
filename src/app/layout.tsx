@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   authors: [{ name: '喵仟仟', url: '/' }],
   generator: '喵仟仟',
   icons: {
-    icon: '/miaofavicon.png',
+    icon: '/logo.png',
   },
   openGraph: {
     title: '喵仟仟-专业培训助手',
