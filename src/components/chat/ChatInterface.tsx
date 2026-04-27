@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,6 +37,7 @@ export function ChatInterface() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [mounted, setMounted] = useState(false);
+  const router = useRouter();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -361,8 +364,15 @@ export function ChatInterface() {
           <ScrollArea className="h-full p-4">
             <div className="max-w-3xl mx-auto space-y-2">
               {messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-96 text-gray-500">
-                  <Bot className="w-16 h-16 mb-4 text-gray-300" />
+                <div className="flex flex-col items-center justify-center h-80 text-gray-500">
+                  <Image
+                    src="/OpenMiao.png"
+                    alt="喵仟仟"
+                    width={400}
+                    height={200}
+                    className="mb-4 object-contain"
+                    unoptimized
+                  />
                   <h2 className="text-xl font-medium mb-2">欢迎使用喵仟仟</h2>
                   <p className="text-sm text-gray-400 text-center max-w-md">
                     我是您的专业培训助手，基于知识库为您提供精准的课程咨询和问答服务。
@@ -429,22 +439,34 @@ export function ChatInterface() {
                     className="min-h-[60px] max-h-[200px] resize-none border-0 focus-visible:ring-0 p-0"
                     disabled={isLoading}
                   />
-                  <Button
-                    onClick={sendMessage}
-                    disabled={!input.trim() || isLoading}
-                    size="icon"
-                    className="h-[60px] w-[60px] flex-shrink-0"
-                  >
-                    {isLoading ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <Send className="w-5 h-5" />
-                    )}
-                  </Button>
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      onClick={sendMessage}
+                      disabled={!input.trim() || isLoading}
+                      size="icon"
+                      className="h-[60px] w-[60px] flex-shrink-0"
+                    >
+                      {isLoading ? (
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                      ) : (
+                        <Send className="w-5 h-5" />
+                      )}
+                    </Button>
+                  </div>
                 </div>
-                <p className="text-xs text-gray-400 mt-2">
-                  按 Enter 发送，Shift + Enter 换行
-                </p>
+                <div className="flex items-center justify-between mt-2">
+                  <p className="text-xs text-gray-400">
+                    按 Enter 发送，Shift + Enter 换行
+                  </p>
+                  {!user && (
+                    <button
+                      onClick={() => router.push('/auth')}
+                      className="text-xs text-blue-500 hover:text-blue-600 flex items-center gap-1"
+                    >
+                      <span>微信扫码登录</span>
+                    </button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           </div>
