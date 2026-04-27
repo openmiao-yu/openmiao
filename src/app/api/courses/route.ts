@@ -84,6 +84,32 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 
+    // 如果有课程数据且有 attachment_id，获取对应的文档 URL
+    if (data && data.length > 0) {
+      const coursesWithAttachment = data.filter(c => c.attachment_id);
+      if (coursesWithAttachment.length > 0) {
+        const attachmentIds = coursesWithAttachment.map(c => c.attachment_id);
+        const { data: docs } = await supabase
+          .from('documents')
+          .select('id, file_url')
+          .in('id', attachmentIds);
+        
+        const docUrlMap: Record<number, string> = {};
+        (docs || []).forEach(doc => {
+          if (doc.id && doc.file_url) {
+            docUrlMap[doc.id] = doc.file_url;
+          }
+        });
+        
+        // 将 file_url 附加到课程数据
+        data.forEach(course => {
+          if (course.attachment_id) {
+            course.attachment_url = docUrlMap[course.attachment_id] || null;
+          }
+        });
+      }
+    }
+
     // 兼容旧格式
     return NextResponse.json({
       success: true,
