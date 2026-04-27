@@ -155,8 +155,7 @@ export async function POST(request: NextRequest) {
           content: `课程附件：${originalName}`,
           category: '课程附件',
           file_url: fileUrl,
-          file_type: file.type,
-          file_size: file.size,
+          original_filename: originalName,
         })
         .select('id')
         .single();
