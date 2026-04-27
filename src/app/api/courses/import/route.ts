@@ -370,27 +370,10 @@ export async function POST(request: NextRequest) {
       }
 
       // 格式2: CSV 行格式，包含月份列 "课程名,地区,月份,日期,..."
-      const csvParts = trimmed.split(',');
-      let courseLine = trimmed;
-      let lineMonth = currentMonth; // 默认使用当前月份
-      
-      // 如果是 CSV 格式（至少5列，第一列是课程名，不是纯数字月份）
-      if (csvParts.length >= 4) {
-        const firstCol = csvParts[0].trim();
-        // 检查是否是课程名（不是单独的月份数字）
-        if (firstCol && !/^\d+\.?$/.test(firstCol)) {
-          // 这是 CSV 格式行，从月份列（索引2）获取月份，但只提取1-12的数字
-          if (csvParts.length > 2) {
-            const monthStr = csvParts[2].trim();
-            // 只匹配1-12的月份数字
-            const monthMatch = monthStr.match(/\b([1-9]|1[0-2])\b/);
-            if (monthMatch) {
-              lineMonth = monthMatch[1];
-            }
-          }
-          console.log('[Course Import] Parsing CSV line, month:', lineMonth, 'course:', csvParts[0]);
-        }
-      }
+      // 注意：这里的 month 是从课程导入 API 的 parseCourseLine 函数传入的，不是从 CSV 中提取
+      // 所以这里不需要再提取月份，直接使用 currentMonth
+      const courseLine = trimmed;
+      const lineMonth = currentMonth;
 
       const parsed = parseCourseLine(courseLine, lineMonth);
       if (!parsed) {
