@@ -163,6 +163,58 @@ function parseCourseLine(line: string, month: string): any | null {
   // 使用逗号分割
   const parts = line.split(',');
   
+  // 支持2列格式：课程名称,日期（如用户上传的简化格式）
+  if (parts.length >= 2) {
+    const courseName = cleanCourseName(parts[0]);
+    const dateCol = parts[1]?.trim() || '';
+    
+    if (!courseName) return null;
+    
+    // 尝试解析日期格式：Sat Nov 21 2026 00:00:00 GMT+0000 (Coordinated Universal Time)
+    let startDate: string | null = null;
+    let endDate: string | null = null;
+    
+    // 格式：完整的英文日期格式
+    const fullDateMatch = dateCol.match(/(\w+)\s+(\w+)\s+(\d+)\s+(\d{4})/);
+    if (fullDateMatch) {
+      const day = fullDateMatch[3];
+      const monthName = fullDateMatch[2];
+      const year = fullDateMatch[4];
+      const monthMap: Record<string, string> = {
+        'Jan': '01', 'Feb': '02', 'Mar': '03', 'Apr': '04',
+        'May': '05', 'Jun': '06', 'Jul': '07', 'Aug': '08',
+        'Sep': '09', 'Oct': '10', 'Nov': '11', 'Dec': '12'
+      };
+      const monthNum = monthMap[monthName] || '01';
+      startDate = `${year}-${monthNum}-${day.padStart(2, '0')}`;
+      endDate = startDate;
+    }
+    
+    // 如果仍然没有日期，尝试从课程名称提取
+    if (!startDate) {
+      const extracted = extractDateFromCourseName(courseName, month);
+      startDate = extracted.startDate;
+      endDate = extracted.endDate;
+    }
+    
+    return {
+      course_name: courseName,
+      region: '',
+      date_str: dateCol,
+      days_str: '',
+      days: null,
+      price_str: '',
+      instructor: '',
+      organizer: '',
+      course_url: '',
+      attachment_url: '',
+      month: month,
+      startDate: startDate,
+      endDate: endDate,
+    };
+  }
+  
+  // 原有逻辑：5列及以上格式
   if (parts.length < 5) return null;
   
   const courseName = cleanCourseName(parts[0]);
