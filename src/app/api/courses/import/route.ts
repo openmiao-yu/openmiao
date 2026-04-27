@@ -350,43 +350,100 @@ export async function POST(request: NextRequest) {
     
     console.log('[Course Import] Total lines:', lines.length);
 
-    for (const line of lines) {
-      const trimmed = line.trim();
-      
-      if (!trimmed) continue; // 跳过空行
-      
-      // 跳过标题行
-      if (trimmed.includes('【Sheet:') || trimmed.startsWith('课程名称,')) {
-        console.log('[Course Import] Skipping header:', trimmed.substring(0, 50));
-        continue;
+    // 生成课程代码（用于分组同一课程的不同期）
+    function generateCourseCode(courseName: string, instructor: string, organizer: string): string {
+      const parts = [
+        courseName.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '').toLowerCase(),
+        instructor?.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '').toLowerCase() || '',
+        organizer?.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '').toLowerCase() || '',
+      ].filter(Boolean);
+      const str = parts.join('_');
+      let hash = 0;
+      for (let i = 0; i < str.length; i++) {
+        const char = str.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash;
       }
+      return Math.abs(hash).toString(16).padStart(8, '0');
+    }
+
+    // 收集所有课程数据
+    interface CourseData {
+      parsed: {
+        course_name: string;
+        region: string | null;
+        startDate: string | null;
+        endDate: string | null;
+        days: number | null;
+        price_str: string;
+        instructor: string | null;
+        organizer: string | null;
+        course_url: string | null;
+        attachment_url: string | null;
+      } | null;
+      courseCode: string;
+      hasAttachment: boolean;
+    }
+    const courseDataList: CourseData[] = [];
+    
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) continue;
+      if (trimmed.includes('【Sheet:') || trimmed.startsWith('课程名称,')) continue;
       
-      // 格式1: 单独的月份行标记（如 "5." 或 "5.,"）
+      // 月份行
       const monthLineMatch = trimmed.match(/^(\d+)\.?,?\s*$/);
       if (monthLineMatch && !trimmed.includes(',')) {
         currentMonth = monthLineMatch[1];
-        console.log('[Course Import] Month changed to:', currentMonth);
         continue;
       }
-
-      // 格式2: CSV 行格式，包含月份列 "课程名,地区,月份,日期,..."
-      // 注意：这里的 month 是从课程导入 API 的 parseCourseLine 函数传入的，不是从 CSV 中提取
-      // 所以这里不需要再提取月份，直接使用 currentMonth
-      const courseLine = trimmed;
-      const lineMonth = currentMonth;
-
-      const parsed = parseCourseLine(courseLine, lineMonth);
-      if (!parsed) {
-        continue;
-      }
-
-      // 如果解析失败日期，尝试使用默认日期（不中断导入）
+      
+      const parsed = parseCourseLine(trimmed, currentMonth);
+      if (!parsed) continue;
       if (!parsed.startDate) {
-        // 使用当前日期作为默认值，允许导入
         parsed.startDate = new Date().toISOString().split('T')[0];
         parsed.endDate = parsed.startDate;
-        console.log('[Course Import] Using default date for:', parsed.course_name);
       }
+      
+      const courseCode = generateCourseCode(parsed.course_name, parsed.instructor || '', parsed.organizer || '');
+      courseDataList.push({
+        parsed,
+        courseCode,
+        hasAttachment: !!parsed.attachment_url,
+      });
+    }
+
+    // 获取已存在的附件信息
+    const courseCodes = [...new Set(courseDataList.map(c => c.courseCode))];
+    const { data: existingCourses } = await supabase
+      .from('courses')
+      .select('id, course_code, attachment_id, attachment_url')
+      .in('course_code', courseCodes)
+      .not('attachment_url', 'is', null);
+
+    const attachmentMap = new Map<string, { attachment_id: number | null; attachment_url: string | null }>();
+    if (existingCourses) {
+      for (const course of existingCourses) {
+        if (course.attachment_url && !attachmentMap.has(course.course_code)) {
+          attachmentMap.set(course.course_code, {
+            attachment_id: course.attachment_id,
+            attachment_url: course.attachment_url,
+          });
+        }
+      }
+    }
+
+    // 记录本次导入中第一个有附件的课程
+    for (const item of courseDataList) {
+      if (item.hasAttachment && !attachmentMap.has(item.courseCode)) {
+        attachmentMap.set(item.courseCode, { attachment_id: null, attachment_url: item.parsed?.attachment_url || null });
+      }
+    }
+
+    // 插入课程
+    for (const item of courseDataList) {
+      const parsed = item.parsed;
+      if (!parsed) continue;
 
       // 检查是否已存在
       const { data: existing } = await supabase
@@ -394,6 +451,7 @@ export async function POST(request: NextRequest) {
         .select('id')
         .eq('course_name', parsed.course_name)
         .eq('start_date', parsed.startDate)
+        .eq('region', parsed.region)
         .single();
 
       if (existing) {
@@ -401,7 +459,12 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // 插入课程
+      // 获取附件信息（共享）
+      const sharedAttachment = attachmentMap.get(item.courseCode);
+      const attachment_url = parsed.attachment_url || sharedAttachment?.attachment_url || null;
+      const attachment_id = sharedAttachment?.attachment_id || null;
+      const original_filename = parsed.attachment_url ? (filename || '') : (sharedAttachment?.attachment_url ? '（共享附件）' : '');
+
       const { error: insertError } = await supabase
         .from('courses')
         .insert({
@@ -415,8 +478,10 @@ export async function POST(request: NextRequest) {
           instructor: parsed.instructor,
           organizer: parsed.organizer || null,
           course_url: parsed.course_url || null,
-          attachment_url: parsed.attachment_url || null,
-          original_filename: filename || '',
+          attachment_url,
+          original_filename,
+          course_code: item.courseCode,
+          attachment_id,
         });
 
       if (insertError) {

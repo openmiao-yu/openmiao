@@ -68,6 +68,7 @@ interface Course {
   instructor?: string;
   organizer?: string;
   attachment_url?: string;
+  attachment_id?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -135,6 +136,17 @@ export default function CoursesAdminPage() {
   const [batchLinkValue, setBatchLinkValue] = useState('');
   const [batchLinkUrlParam, setBatchLinkUrlParam] = useState('');
   const [batchLinkLoading, setBatchLinkLoading] = useState(false);
+  // 批量上传附件
+  const [batchUploadDialogOpen, setBatchUploadDialogOpen] = useState(false);
+  const [batchUploadFile, setBatchUploadFile] = useState<File | null>(null);
+  const [batchUploadLoading, setBatchUploadLoading] = useState(false);
+  const [batchUploadResult, setBatchUploadResult] = useState<{success: boolean; errors: string[]} | null>(null);
+  const batchUploadInputRef = useRef<HTMLInputElement>(null);
+  // 查看同课程多期
+  const [viewCourseGroupDialogOpen, setViewCourseGroupDialogOpen] = useState(false);
+  const [courseGroupName, setCourseGroupName] = useState('');
+  const [courseGroupList, setCourseGroupList] = useState<Course[]>([]);
+  const [courseGroupLoading, setCourseGroupLoading] = useState(false);
 
   // 全部删除
   const [deleteAllDialogOpen, setDeleteAllDialogOpen] = useState(false);
@@ -265,6 +277,57 @@ export default function CoursesAdminPage() {
       alert('全部删除失败');
     } finally {
       setDeleteAllLoading(false);
+    }
+  };
+
+  // 查看同课程多期
+  const handleViewCourseGroup = async (course: Course) => {
+    setCourseGroupName(course.course_name);
+    setCourseGroupLoading(true);
+    setViewCourseGroupDialogOpen(true);
+    try {
+      // 根据课程名称查询所有期次
+      const params = new URLSearchParams({ courseName: course.course_name });
+      const res = await fetch(`/api/courses?${params}`);
+      const data: CoursesResponse = await res.json();
+      if (data.success && data.data) {
+        setCourseGroupList(data.data.courses);
+      }
+    } catch (error) {
+      console.error('获取课程组失败:', error);
+    } finally {
+      setCourseGroupLoading(false);
+    }
+  };
+
+  // 批量上传附件到选中课程
+  const handleBatchUploadAttachment = async () => {
+    if (!batchUploadFile || selectedIds.size === 0) return;
+    
+    setBatchUploadLoading(true);
+    setBatchUploadResult(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', batchUploadFile);
+      formData.append('ids', JSON.stringify(Array.from(selectedIds)));
+      
+      const res = await fetch('/api/courses/batch-upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await res.json();
+      setBatchUploadResult(data);
+      
+      if (data.success) {
+        setSelectedIds(new Set());
+        setBatchUploadDialogOpen(false);
+        setBatchUploadFile(null);
+        fetchCourses();
+      }
+    } catch (error) {
+      setBatchUploadResult({ success: false, errors: ['上传失败'] });
+    } finally {
+      setBatchUploadLoading(false);
     }
   };
 
@@ -707,6 +770,14 @@ export default function CoursesAdminPage() {
                 修改课程链接
               </Button>
               <Button
+                variant="default"
+                size="sm"
+                onClick={() => setBatchUploadDialogOpen(true)}
+              >
+                <Upload className="w-4 h-4 mr-1" />
+                批量上传附件
+              </Button>
+              <Button
                 variant="destructive"
                 size="sm"
                 onClick={() => setBatchDeleteDialogOpen(true)}
@@ -779,9 +850,14 @@ export default function CoursesAdminPage() {
                         </TableCell>
                         <TableCell className="text-center">{(page - 1) * pageSize + index + 1}</TableCell>
                         <TableCell className="font-medium">
-                          <span className="text-orange-600">《</span>
-                          {course.course_name}
-                          <span className="text-orange-600">》</span>
+                          <button
+                            onClick={() => handleViewCourseGroup(course)}
+                            className="text-left hover:text-blue-600 hover:underline"
+                          >
+                            <span className="text-orange-600">《</span>
+                            {course.course_name}
+                            <span className="text-orange-600">》</span>
+                          </button>
                         </TableCell>
                         <TableCell>{course.region || '-'}</TableCell>
                         <TableCell>{course.start_date || '-'}</TableCell>
@@ -1512,6 +1588,141 @@ export default function CoursesAdminPage() {
                   确认修改
                 </>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量上传附件 */}
+      <Dialog open={batchUploadDialogOpen} onOpenChange={setBatchUploadDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批量上传附件</DialogTitle>
+            <DialogDescription>
+              为选中的 <span className="font-medium text-green-600">{selectedIds.size}</span> 门课程上传附件（PDF/Word/图片）
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div
+              className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
+                batchUploadFile ? 'border-green-500 bg-green-50' : 'border-gray-300 hover:border-green-400 hover:bg-gray-50'
+              }`}
+              onClick={() => document.getElementById('batch-file-input')?.click()}
+            >
+              <input
+                type="file"
+                id="batch-file-input"
+                className="hidden"
+                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    setBatchUploadFile(file);
+                  }
+                }}
+              />
+              {batchUploadFile ? (
+                <div className="flex items-center justify-center gap-2">
+                  <FileText className="w-8 h-8 text-green-600" />
+                  <div className="text-left">
+                    <p className="font-medium text-green-700">{batchUploadFile.name}</p>
+                    <p className="text-xs text-gray-500">{(batchUploadFile.size / 1024).toFixed(1)} KB</p>
+                  </div>
+                  <button
+                    className="ml-2 p-1 hover:bg-red-100 rounded"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setBatchUploadFile(null);
+                    }}
+                  >
+                    <X className="w-4 h-4 text-red-500" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <Upload className="w-10 h-10 mx-auto text-gray-400 mb-2" />
+                  <p className="text-sm text-gray-600">点击选择文件或将文件拖拽到此处</p>
+                  <p className="text-xs text-gray-400 mt-1">支持 PDF、Word、图片格式</p>
+                </>
+              )}
+            </div>
+            <p className="text-xs text-gray-500">
+              上传后，所有选中课程将关联同一个附件文档
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setBatchUploadDialogOpen(false);
+              setBatchUploadFile(null);
+            }}>
+              取消
+            </Button>
+            <Button onClick={handleBatchUploadAttachment} disabled={batchUploadLoading || !batchUploadFile}>
+              {batchUploadLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  上传中...
+                </>
+              ) : (
+                <>
+                  <Upload className="w-4 h-4 mr-1" />
+                  上传并关联
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 查看同课程多期 */}
+      <Dialog open={viewCourseGroupDialogOpen} onOpenChange={setViewCourseGroupDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle>查看「{courseGroupName}」的所有期次</DialogTitle>
+            <DialogDescription>
+              共找到 <span className="font-medium text-blue-600">{courseGroupList.length}</span> 期课程
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto">
+            {courseGroupLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {courseGroupList.map((course, index) => (
+                  <div
+                    key={course.id}
+                    className="flex items-center justify-between p-3 border rounded-lg bg-gray-50 hover:bg-gray-100"
+                  >
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">第{index + 1}期</span>
+                        <span className="text-sm font-medium">{course.region}</span>
+                        <span className="text-xs text-gray-500">
+                          {course.start_date} ~ {course.end_date}
+                        </span>
+                        <span className="text-xs text-gray-500">{course.days}天</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {course.attachment_id ? (
+                        <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded flex items-center gap-1">
+                          <FileText className="w-3 h-3" />
+                          已关联
+                        </span>
+                      ) : (
+                        <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded">未关联</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setViewCourseGroupDialogOpen(false)}>
+              关闭
             </Button>
           </DialogFooter>
         </DialogContent>
