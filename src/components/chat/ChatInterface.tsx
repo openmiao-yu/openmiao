@@ -230,46 +230,59 @@ export function ChatInterface() {
     <div className="flex h-screen bg-gray-50">
       {/* 侧边栏 */}
       <div className={cn(
-        "w-72 bg-white border-r border-gray-200 flex flex-col transition-all duration-300",
+        "w-72 bg-white border-r border-gray-200 flex flex-col transition-all duration-300 h-full",
         !isSidebarOpen && "w-0 overflow-hidden"
       )}>
-        <div className="p-4 border-b border-gray-200">
-          <Button onClick={startNewChat} className="w-full" size="sm">
-            <Plus className="w-4 h-4 mr-2" />
-            新建对话
-          </Button>
+        {/* 侧边栏内容区域 - 固定高度只占一屏 */}
+        <div className="flex flex-col h-full">
+          <div className="p-4 border-b border-gray-200 flex-shrink-0">
+            <Button onClick={startNewChat} className="w-full" size="sm">
+              <Plus className="w-4 h-4 mr-2" />
+              新建对话
+            </Button>
+          </div>
+
+          {/* 会话列表 - 只占一屏高度，可滚动 */}
+          <div className="flex-1 overflow-y-auto min-h-0">
+            <div className="p-2 space-y-1">
+              <div className="text-xs font-medium text-gray-400 uppercase px-3 py-2 sticky top-0 bg-white z-10">
+                历史记录
+              </div>
+              {conversations.length === 0 ? (
+                <div className="text-sm text-gray-400 text-center py-8">
+                  暂无历史对话
+                </div>
+              ) : (
+                conversations.map(conv => (
+                  <div
+                    key={conv.session_id}
+                    onClick={() => loadMessages(conv.session_id)}
+                    className={cn(
+                      "group relative flex items-center gap-2 p-3 rounded-lg cursor-pointer transition-colors",
+                      currentSession === conv.session_id
+                        ? "bg-blue-50 text-blue-700"
+                        : "hover:bg-gray-100"
+                    )}
+                  >
+                    <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                    <span className="flex-1 truncate text-sm pr-8">{conv.title}</span>
+                    {/* 删除按钮 - 始终显示但较淡 */}
+                    <button
+                      onClick={(e) => deleteConversation(conv.session_id, e)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md hover:bg-red-100 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-all"
+                      title="删除对话"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
         </div>
 
-        <ScrollArea className="flex-1">
-          <div className="p-2 space-y-1">
-            {conversations.map(conv => (
-              <div
-                key={conv.session_id}
-                onClick={() => loadMessages(conv.session_id)}
-                className={cn(
-                  "group flex items-center gap-2 p-3 rounded-lg cursor-pointer transition-colors",
-                  currentSession === conv.session_id
-                    ? "bg-blue-50 text-blue-700"
-                    : "hover:bg-gray-100"
-                )}
-              >
-                <MessageSquare className="w-4 h-4 flex-shrink-0" />
-                <span className="flex-1 truncate text-sm">{conv.title}</span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-6 w-6 opacity-0 group-hover:opacity-100"
-                  onClick={(e) => deleteConversation(conv.session_id, e)}
-                >
-                  <Trash2 className="w-3 h-3" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-
         {/* 侧边栏底部 - 用户信息 (hydration 后显示) */}
-        <div className="border-t border-gray-200 p-3">
+        <div className="border-t border-gray-200 p-3 flex-shrink-0">
           {!mounted ? (
             /* Hydration 前显示占位，避免闪烁 */
             <div className="animate-pulse">
