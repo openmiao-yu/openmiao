@@ -118,6 +118,7 @@ export async function POST(request: NextRequest) {
       course_intro,
       category,
       city,
+      region,
       start_date,
       end_date,
       days,
@@ -134,6 +135,9 @@ export async function POST(request: NextRequest) {
       contact_phone,
       contact_email,
       slug,
+      course_url,
+      organizer,
+      attachment_url,
       is_published,
       is_featured,
     } = body;
@@ -161,6 +165,7 @@ export async function POST(request: NextRequest) {
         course_intro,
         category,
         city,
+        region,
         start_date,
         end_date,
         days,
@@ -177,6 +182,9 @@ export async function POST(request: NextRequest) {
         contact_phone,
         contact_email,
         slug: finalSlug,
+        course_url,
+        organizer,
+        attachment_url,
         is_published: is_published || false,
         is_featured: is_featured || false,
         view_count: 0,
@@ -200,7 +208,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, course_name, region, start_date, end_date, days, price, instructor, course_url, description, original_filename } = body;
+    const { id, course_name, region, start_date, end_date, days, price, instructor, course_url, organizer, attachment_url, description, original_filename } = body;
     
     if (!id) {
       return NextResponse.json({ success: false, error: '缺少课程ID' }, { status: 400 });
@@ -218,6 +226,8 @@ export async function PUT(request: NextRequest) {
     if (price !== undefined) updateData.price = price;
     if (instructor !== undefined) updateData.instructor = instructor;
     if (course_url !== undefined) updateData.course_url = course_url;
+    if (organizer !== undefined) updateData.organizer = organizer;
+    if (attachment_url !== undefined) updateData.attachment_url = attachment_url;
     if (description !== undefined) updateData.description = description;
     if (original_filename !== undefined) updateData.original_filename = original_filename;
     

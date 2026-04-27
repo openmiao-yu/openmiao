@@ -188,6 +188,7 @@ function parseCourseLine(line: string, month: string): any | null {
     instructor: parts[6]?.trim() || '',
     organizer: parts[7]?.trim() || '',
     course_url: parts[8]?.trim() || '',
+    attachment_url: parts[9]?.trim() || '',
     month: month,
     startDate: startDate,
     endDate: endDate,
@@ -293,6 +294,7 @@ export async function POST(request: NextRequest) {
           instructor: parsed.instructor,
           organizer: parsed.organizer || null,
           course_url: parsed.course_url || null,
+          attachment_url: parsed.attachment_url || null,
           original_filename: filename || '',
         });
 

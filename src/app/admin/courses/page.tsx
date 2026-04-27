@@ -49,6 +49,8 @@ import {
   FileDown,
   Square,
   CheckSquare,
+  FileText,
+  FileCheck,
 } from 'lucide-react';
 
 interface Course {
@@ -134,11 +136,11 @@ export default function CoursesAdminPage() {
 
   // 下载模板
   const downloadTemplate = () => {
-    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '讲师', '开课机构', '课程链接'];
+    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '讲师', '开课机构', '课程链接', '附件'];
     const exampleRows = [
-      ['非人力资源经理的人力资源管理', '南京', '2026-04-23', '2026-04-24', '2', '3800', '王可新', '', ''],
-      ['AI数字化转型实战训练营', '上海', '2026-05-15', '2026-05-16', '2', '4800', '讲师团', '', 'https://example.com/course1'],
-      ['MTP管理才能发展训练', '北京', '2026-06-10', '2026-06-12', '3', '5800', '钱庆涛', '公开课', ''],
+      ['非人力资源经理的人力资源管理', '南京', '2026-04-23', '2026-04-24', '2', '3800', '王可新', '', '', ''],
+      ['AI数字化转型实战训练营', '上海', '2026-05-15', '2026-05-16', '2', '4800', '讲师团', '', 'https://example.com/course1', ''],
+      ['MTP管理才能发展训练', '北京', '2026-06-10', '2026-06-12', '3', '5800', '钱庆涛', '公开课', '', ''],
     ];
     const csv = [headers, ...exampleRows].map((r) => r.join(',')).join('\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
@@ -389,7 +391,7 @@ export default function CoursesAdminPage() {
       return;
     }
     
-    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '价格单位', '讲师', '开课机构', '课程链接'];
+    const headers = ['课程名称', '地区', '开始日期', '结束日期', '天数', '价格', '价格单位', '讲师', '开课机构', '课程链接', '附件'];
     const rows = exportCourses.map((c) => [
       c.course_name,
       c.region || '',
@@ -401,6 +403,7 @@ export default function CoursesAdminPage() {
       c.instructor || '',
       c.organizer || '',
       c.course_url || '',
+      c.attachment_url || '',
     ]);
     const csv = [headers, ...rows].map((r) => r.join(',')).join('\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
@@ -685,19 +688,20 @@ export default function CoursesAdminPage() {
                     <TableHead>讲师</TableHead>
                     <TableHead>开课机构</TableHead>
                     <TableHead>课程链接</TableHead>
+                    <TableHead>附件</TableHead>
                     <TableHead className="text-center">操作</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-center py-8">
+                      <TableCell colSpan={12} className="text-center py-8">
                         <Loader2 className="w-6 h-6 animate-spin mx-auto" />
                       </TableCell>
                     </TableRow>
                   ) : (courses?.length || 0) === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={11} className="text-center py-8 text-gray-500">
+                      <TableCell colSpan={12} className="text-center py-8 text-gray-500">
                         暂无课程数据
                       </TableCell>
                     </TableRow>
@@ -740,6 +744,21 @@ export default function CoursesAdminPage() {
                             >
                               <ExternalLink className="w-3 h-3" />
                               链接
+                            </a>
+                          ) : (
+                            '-'
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {course.attachment_url ? (
+                            <a
+                              href={course.attachment_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-green-600 hover:underline inline-flex items-center gap-1"
+                            >
+                              <FileText className="w-3 h-3" />
+                              附件
                             </a>
                           ) : (
                             '-'
@@ -912,6 +931,53 @@ export default function CoursesAdminPage() {
               />
             </div>
             <div className="col-span-2">
+              <label className="text-sm font-medium">附件</label>
+              <div className="mt-1">
+                <input
+                  type="file"
+                  id="edit-attachment-upload"
+                  accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      try {
+                        const formDataUpload = new FormData();
+                        formDataUpload.append('files', file);
+                        const res = await fetch('/api/upload', {
+                          method: 'POST',
+                          body: formDataUpload,
+                        });
+                        const result = await res.json();
+                        if (result.success && result.data?.[0]?.file_url) {
+                          setFormData({ ...formData, attachment_url: result.data[0].file_url });
+                          alert('附件上传成功');
+                        } else {
+                          alert('附件上传失败');
+                        }
+                      } catch (err) {
+                        alert('附件上传失败');
+                      }
+                      e.target.value = '';
+                    }
+                  }}
+                  className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100"
+                />
+                {formData.attachment_url && (
+                  <div className="mt-2 text-sm text-green-600 flex items-center gap-2">
+                    <FileCheck className="w-4 h-4" />
+                    <span>已上传附件</span>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, attachment_url: '' })}
+                      className="text-red-500 hover:underline ml-2"
+                    >
+                      移除
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="col-span-2">
               <label className="text-sm font-medium">课程说明</label>
               <textarea
                 value={formData.course_description || ''}
@@ -1024,6 +1090,53 @@ export default function CoursesAdminPage() {
                 className="mt-1"
               />
             </div>
+            <div className="col-span-2">
+              <label className="text-sm font-medium">附件</label>
+              <div className="mt-1">
+                <input
+                  type="file"
+                  id="add-attachment-upload"
+                  accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.gif"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      try {
+                        const formDataUpload = new FormData();
+                        formDataUpload.append('files', file);
+                        const res = await fetch('/api/upload', {
+                          method: 'POST',
+                          body: formDataUpload,
+                        });
+                        const result = await res.json();
+                        if (result.success && result.data?.[0]?.file_url) {
+                          setNewCourse({ ...newCourse, attachment_url: result.data[0].file_url });
+                          alert('附件上传成功');
+                        } else {
+                          alert('附件上传失败');
+                        }
+                      } catch (err) {
+                        alert('附件上传失败');
+                      }
+                      e.target.value = '';
+                    }
+                  }}
+                  className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-green-50 file:text-green-700 hover:file:bg-green-100"
+                />
+                {newCourse.attachment_url && (
+                  <div className="mt-2 text-sm text-green-600 flex items-center gap-2">
+                    <FileCheck className="w-4 h-4" />
+                    <span>已上传附件</span>
+                    <button
+                      type="button"
+                      onClick={() => setNewCourse({ ...newCourse, attachment_url: '' })}
+                      className="text-red-500 hover:underline ml-2"
+                    >
+                      移除
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddDialogOpen(false)}>
@@ -1087,7 +1200,7 @@ export default function CoursesAdminPage() {
               </ul>
               <div className="font-medium text-gray-700 mt-3 mb-2">Excel 文件应包含以下列：</div>
               <ul className="text-gray-600 space-y-1">
-                <li>• 课程名称、地区、开始日期、结束日期、天数、价格、讲师、开课机构、课程链接</li>
+                <li>• 课程名称、地区、开始日期、结束日期、天数、价格、讲师、开课机构、课程链接、附件</li>
                 <li>• <span className="text-orange-600">推荐使用下载的模板文件</span></li>
                 <li>• 日期格式：YYYY-MM-DD，如 2026-06-11</li>
               </ul>
