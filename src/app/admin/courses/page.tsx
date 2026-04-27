@@ -943,6 +943,9 @@ export default function CoursesAdminPage() {
                       try {
                         const formDataUpload = new FormData();
                         formDataUpload.append('files', file);
+                        formDataUpload.append('category', '课程附件');
+                        formDataUpload.append('courseId', formData.id?.toString() || '');
+                        formDataUpload.append('courseName', formData.course_name || '');
                         const res = await fetch('/api/attachment', {
                           method: 'POST',
                           body: formDataUpload,
@@ -950,7 +953,7 @@ export default function CoursesAdminPage() {
                         const result = await res.json();
                         if (result.success && result.data?.[0]?.file_url) {
                           setFormData({ ...formData, attachment_url: result.data[0].file_url });
-                          alert('附件上传成功');
+                          alert(result.message || '附件上传成功，已保存到知识库');
                         } else {
                           alert(result.error || '附件上传失败');
                         }
@@ -1103,6 +1106,9 @@ export default function CoursesAdminPage() {
                       try {
                         const formDataUpload = new FormData();
                         formDataUpload.append('files', file);
+                        formDataUpload.append('category', '课程附件');
+                        formDataUpload.append('courseId', '');
+                        formDataUpload.append('courseName', newCourse.course_name || '');
                         const res = await fetch('/api/attachment', {
                           method: 'POST',
                           body: formDataUpload,
@@ -1110,7 +1116,7 @@ export default function CoursesAdminPage() {
                         const result = await res.json();
                         if (result.success && result.data?.[0]?.file_url) {
                           setNewCourse({ ...newCourse, attachment_url: result.data[0].file_url });
-                          alert('附件上传成功');
+                          alert(result.message || '附件上传成功，已保存到知识库');
                         } else {
                           alert(result.error || '附件上传失败');
                         }
