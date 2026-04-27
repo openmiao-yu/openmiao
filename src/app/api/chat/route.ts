@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
 【课程天数】${course.days ? course.days + '天' : '待定'}
 【课程费用】${course.price ? course.price + (course.price_unit || '元') : '待定'}
 【讲师】${course.instructor || '待定'}
-【课程链接】${course.course_url || '暂无'}`;
+【课程链接】${course.course_url ? `【点击查看】（${course.course_url}）` : '暂无'}`;
       }).join('\n\n----------\n\n');
     }
 
