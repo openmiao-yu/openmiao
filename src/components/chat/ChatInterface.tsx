@@ -366,10 +366,10 @@ export function ChatInterface() {
               {messages.length === 0 ? (
                 <div className="flex flex-col items-center justify-center h-80 text-gray-500">
                   <Image
-                    src="/OpenMiao.png"
+                    src="/brand-logo.png"
                     alt="喵仟仟"
-                    width={400}
-                    height={200}
+                    width={200}
+                    height={100}
                     className="mb-4 object-contain"
                     unoptimized
                   />
