@@ -164,7 +164,8 @@ function parseCourseLine(line: string, month: string): any | null {
   const parts = line.split(',');
   
   // 支持2列格式：课程名称,日期（如用户上传的简化格式）
-  if (parts.length >= 2) {
+  // 只有当只有2列时才使用这个格式
+  if (parts.length >= 2 && parts.length <= 3) {
     const courseName = cleanCourseName(parts[0]);
     const dateCol = parts[1]?.trim() || '';
     
@@ -241,6 +242,27 @@ function parseCourseLine(line: string, month: string): any | null {
   const endDateMatch = endDateCol.match(/(\d{4}-\d{2}-\d{2})/);
   if (endDateMatch) {
     endDate = endDateMatch[1];
+  }
+  
+  // 格式1b: YYYY/MM/DD 日期格式（用户模板格式）
+  if (!startDate) {
+    const startSlashMatch = startDateCol.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+    if (startSlashMatch) {
+      const year = startSlashMatch[1];
+      const month = startSlashMatch[2].padStart(2, '0');
+      const day = startSlashMatch[3].padStart(2, '0');
+      startDate = `${year}-${month}-${day}`;
+    }
+  }
+  
+  if (!endDate) {
+    const endSlashMatch = endDateCol.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+    if (endSlashMatch) {
+      const year = endSlashMatch[1];
+      const month = endSlashMatch[2].padStart(2, '0');
+      const day = endSlashMatch[3].padStart(2, '0');
+      endDate = `${year}-${month}-${day}`;
+    }
   }
   
   // 格式2: 日期范围格式（如 "11日-12日" 或 "03日-04日"），需要结合月份（旧模板）
@@ -357,10 +379,11 @@ export async function POST(request: NextRequest) {
         const firstCol = csvParts[0].trim();
         // 检查是否是课程名（不是单独的月份数字）
         if (firstCol && !/^\d+\.?$/.test(firstCol)) {
-          // 这是 CSV 格式行，从第3列（索引2）获取月份
+          // 这是 CSV 格式行，从月份列（索引2）获取月份，但只提取1-12的数字
           if (csvParts.length > 2) {
             const monthStr = csvParts[2].trim();
-            const monthMatch = monthStr.match(/(\d+)/);
+            // 只匹配1-12的月份数字
+            const monthMatch = monthStr.match(/\b([1-9]|1[0-2])\b/);
             if (monthMatch) {
               lineMonth = monthMatch[1];
             }
@@ -371,7 +394,6 @@ export async function POST(request: NextRequest) {
 
       const parsed = parseCourseLine(courseLine, lineMonth);
       if (!parsed) {
-        console.log('[Course Import] parseCourseLine returned null for:', trimmed.substring(0, 50));
         continue;
       }
 
@@ -415,7 +437,8 @@ export async function POST(request: NextRequest) {
         });
 
       if (insertError) {
-        errors.push(`导入失败: ${parsed.course_name}`);
+        console.error('[Course Import] Insert error:', insertError);
+        errors.push(`导入失败: ${parsed.course_name} - ${insertError.message}`);
       } else {
         imported++;
       }
