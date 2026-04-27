@@ -195,3 +195,78 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
+
+// PUT 更新课程
+export async function PUT(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { id, course_name, region, start_date, end_date, days, price, instructor, course_url, description, original_filename } = body;
+    
+    if (!id) {
+      return NextResponse.json({ success: false, error: '缺少课程ID' }, { status: 400 });
+    }
+    
+    const supabase = getSupabaseClient();
+    
+    // 构建更新数据
+    const updateData: any = {};
+    if (course_name !== undefined) updateData.course_name = course_name;
+    if (region !== undefined) updateData.region = region;
+    if (start_date !== undefined) updateData.start_date = start_date;
+    if (end_date !== undefined) updateData.end_date = end_date;
+    if (days !== undefined) updateData.days = days;
+    if (price !== undefined) updateData.price = price;
+    if (instructor !== undefined) updateData.instructor = instructor;
+    if (course_url !== undefined) updateData.course_url = course_url;
+    if (description !== undefined) updateData.description = description;
+    if (original_filename !== undefined) updateData.original_filename = original_filename;
+    
+    updateData.updated_at = new Date().toISOString();
+    
+    const { data, error } = await supabase
+      .from('courses')
+      .update(updateData)
+      .eq('id', id)
+      .select()
+      .single();
+    
+    if (error) {
+      console.error('[Courses API] Update error:', error);
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+    
+    return NextResponse.json({ success: true, data });
+  } catch (error: any) {
+    console.error('[Courses API] Error:', error);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+// DELETE 删除课程
+export async function DELETE(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    
+    if (!id) {
+      return NextResponse.json({ success: false, error: '缺少课程ID' }, { status: 400 });
+    }
+    
+    const supabase = getSupabaseClient();
+    
+    const { error } = await supabase
+      .from('courses')
+      .delete()
+      .eq('id', id);
+    
+    if (error) {
+      console.error('[Courses API] Delete error:', error);
+      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+    
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    console.error('[Courses API] Error:', error);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

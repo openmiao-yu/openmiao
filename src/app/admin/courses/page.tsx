@@ -278,7 +278,7 @@ export default function CoursesAdminPage() {
     if (!editingCourse) return;
     setSaving(true);
     try {
-      // 确保课程链接有协议前缀
+      // 确保课程链接有协议前缀（仅当缺少协议时添加）
       let courseUrl = formData.course_url?.trim() || '';
       if (courseUrl && !courseUrl.startsWith('http://') && !courseUrl.startsWith('https://')) {
         courseUrl = 'https://' + courseUrl;
