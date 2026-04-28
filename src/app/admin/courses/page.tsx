@@ -795,8 +795,8 @@ export default function CoursesAdminPage() {
         {/* 数据表格 */}
         <Card>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <Table>
+            <div className="overflow-auto max-h-[calc(100vh-280px)]">
+              <Table className="table-fixed">
                 <TableHeader>
                   <TableRow className="bg-gray-50">
                     <TableHead className="w-12 text-center">
@@ -849,7 +849,7 @@ export default function CoursesAdminPage() {
                           />
                         </TableCell>
                         <TableCell className="text-center">{(page - 1) * pageSize + index + 1}</TableCell>
-                        <TableCell className="font-medium">
+                        <TableCell className="whitespace-normal break-words max-w-[200px]">
                           <button
                             onClick={() => handleViewCourseGroup(course)}
                             className="text-left hover:text-blue-600 hover:underline"
@@ -866,8 +866,8 @@ export default function CoursesAdminPage() {
                         <TableCell className="text-right text-red-600 font-medium">
                           {course.price ? `¥${course.price}` : '-'}
                         </TableCell>
-                        <TableCell>{course.instructor || '-'}</TableCell>
-                        <TableCell>{course.organizer || '-'}</TableCell>
+                        <TableCell className="whitespace-normal break-words max-w-[120px]">{course.instructor || '-'}</TableCell>
+                        <TableCell className="whitespace-normal break-words max-w-[120px]">{course.organizer || '-'}</TableCell>
                         <TableCell>
                           {course.course_url ? (
                             <a
